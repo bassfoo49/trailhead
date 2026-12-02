@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- GPX exports for sharing. -->
+    <files-path name="hikes" path="hikes/" />
+    <!-- Temporary camera capture target; the picture is copied into app storage right away. -->
+    <cache-path name="photos_tmp" path="photos_tmp/" />
+</paths>

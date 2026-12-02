@@ -1,0 +1,8 @@
+.gradle/
+build/
+caches/
+daemon/
+.tmp/
+.idea/
+local.properties
+kotlin-profile/
