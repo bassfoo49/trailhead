@@ -1,20 +1,24 @@
 package com.trailhead.app.trails
 
+import android.content.Context
+import com.trailhead.app.catalog.CatalogState
+import com.trailhead.app.catalog.TrailCatalogs
+import com.trailhead.core.catalog.Connection
+import com.trailhead.core.catalog.ConnectionList
+import com.trailhead.core.catalog.NameSearchResult
+import com.trailhead.core.catalog.SavedTrail
+import com.trailhead.core.catalog.SavedTrailMatching
+import com.trailhead.core.catalog.TrailPage
+import com.trailhead.core.catalog.TrailCatalog
+import com.trailhead.core.catalog.TrailGeometry
+import com.trailhead.core.catalog.TrailHit
+import com.trailhead.core.catalog.TrailRecord
 import com.trailhead.core.geo.GeoPoint
 import com.trailhead.core.geo.PolylineSimplifier
 import com.trailhead.core.gpx.GpxData
 import com.trailhead.core.gpx.GpxPoint
 import com.trailhead.core.model.SavedRoute
-import com.trailhead.core.osm.OsmGeometry
-import com.trailhead.core.osm.OsmTrail
-import com.trailhead.core.osm.OsmTrailKind
-import com.trailhead.core.osm.OverpassParser
-import com.trailhead.core.osm.OverpassQueries
-import com.trailhead.core.osm.SearchTerms
-import com.trailhead.core.osm.WayStitcher
 import com.trailhead.core.route.RouteBuilder
-import android.util.Log
-import java.io.IOException
 import java.util.UUID
 
 sealed interface Found<out T> {
@@ -22,66 +26,97 @@ sealed interface Found<out T> {
     data class Failed(val message: String) : Found<Nothing>
 }
 
-/** Finds trails in OpenStreetMap and turns one into a route that can be followed. */
+/** Trails near a point, and whether the point is inside the area the offline catalog covers. */
+data class NearbyResult(val hits: List<TrailHit>, val covered: Boolean, val coverageText: String)
+
+/** Everything the Trail Detail Page shows about one trail, gathered from the local catalog in one go. */
+data class TrailDetail(
+    val trail: TrailRecord,
+    val geometry: TrailGeometry?,
+    /** Each connecting trail once, in the order the page lists them. */
+    val connections: List<Connection>,
+    /** Where this trail meets others, for the dots on the sketch. */
+    val junctions: List<GeoPoint>,
+    val notes: List<String>,
+    /** The catalog version this trail came from, which saved trails need to tell old ids from new. */
+    val catalogVersion: String?,
+)
+
+/**
+ * What the screens call to discover trails. Everything here runs against the local catalog: the only network
+ * calls in the whole trail flow are the optional place lookup ([PlaceFinder], coordinates only) and the terrain
+ * heights for a route being followed ([ElevationClient]).
+ */
 object TrailFinder {
-    // Half the side of the square searched, in metres. Smaller squares make the shared servers answer sooner.
-    private const val NEARBY_HALF_SIZE_M = 5_000
-    private const val ROUTE_SEARCH_HALF_SIZE_M = 40_000
-    private const val PATH_SEARCH_HALF_SIZE_M = 20_000
-    private const val MAX_WAY_IDS = 300
-    private const val COMPLETE_MARGIN_DEGREES = 0.04
-    private const val MAX_PIECES = 1_500
-    private const val LINE_POINTS = 600
-    private const val CACHE_MS = 5 * 60_000L
-    private const val ENOUGH_RESULTS = 3
-    private const val TAG = "TrailFinder"
+    const val RADIUS_MILES = TrailCatalog.DEFAULT_RADIUS_MILES
+    private const val MAX_LINE_POINTS = 600
 
-    private var cachedNearby: Triple<String, Long, List<OsmTrail>>? = null
-
-    suspend fun nearby(lat: Double, lon: Double): Found<List<OsmTrail>> {
-        // A few hundred metres of walking should not cost another request to a shared service.
-        val key = "%.2f,%.2f".format(lat, lon)
-        cachedNearby?.let { (k, at, trails) ->
-            if (k == key && System.currentTimeMillis() - at < CACHE_MS) return Found.Ok(trails)
-        }
-        return ask(OverpassQueries.nearby(lat, lon, NEARBY_HALF_SIZE_M)) { reply ->
-            OverpassParser.parseTrails(reply, lat, lon).also { cachedNearby = Triple(key, System.currentTimeMillis(), it) }
-        }
+    suspend fun nearby(context: Context, lat: Double, lon: Double, includeRoads: Boolean): Found<NearbyResult> {
+        val catalog = catalog(context) ?: return unavailable()
+        val hits = catalog.nearby(lat, lon, RADIUS_MILES, includeRoads)
+        val coverage = catalog.coverage()
+        return Found.Ok(
+            NearbyResult(
+                hits = hits,
+                covered = coverage.covers(lat, lon),
+                coverageText = "The catalog covers ${coverage.describe()} for now.",
+            )
+        )
     }
+
+    suspend fun byName(context: Context, query: String, near: GeoPoint?, includeRoads: Boolean): Found<NameSearchResult> {
+        if (query.trim().length < 2) return Found.Failed("Type at least two letters.")
+        val catalog = catalog(context) ?: return unavailable()
+        return Found.Ok(catalog.searchByName(query, near, includeRoads))
+    }
+
+    /** The trail page's data. [reference] is the place the user searched from (or the phone), never the trail's own point. */
+    suspend fun detail(context: Context, trail: TrailRecord, reference: GeoPoint?, includeRoads: Boolean): Found<TrailDetail> {
+        val catalog = catalog(context) ?: return unavailable()
+        val geometry = catalog.previewGeometry(trail.uid)
+        val links = catalog.links(trail.uid)
+        val connections = ConnectionList.build(trail, links, reference, includeRoads)
+        val junctions = links.filter { includeRoads || it.other.hiking }.map { GeoPoint(it.lat, it.lon) }
+        val version = catalog.coverage().regions.firstOrNull { it.region == trail.region }?.version
+        return Found.Ok(
+            TrailDetail(trail, geometry, connections, junctions, TrailPage.notes(trail, geometry, connections.size), version)
+        )
+    }
+
+    suspend fun catalogVersion(context: Context, region: String): String? =
+        catalog(context)?.coverage()?.regions?.firstOrNull { it.region == region }?.version
 
     /**
-     * Names containing every typed word first; if that finds fewer than a few, names containing any of the
-     * words as well (so "Lacamas Lake trail" still finds "Lacamas Heritage Trail"). Best matches come first.
+     * The trail a saved entry refers to now. While the catalog is the version it was saved from the id is trusted;
+     * after an update (ids are renumbered) it is found again by name and nearness. Null if it no longer exists.
      */
-    suspend fun search(term: String, lat: Double, lon: Double): Found<List<OsmTrail>> {
-        val terms = SearchTerms.parse(term)
-        if (terms.isEmpty()) return Found.Failed("Type at least two letters.")
-
-        val strict = ask(OverpassQueries.search(terms, lat, lon, ROUTE_SEARCH_HALF_SIZE_M, PATH_SEARCH_HALF_SIZE_M, matchAll = true)) {
-            OverpassParser.parseTrails(it, lat, lon, query = term)
+    suspend fun resolveSaved(context: Context, saved: SavedTrail): TrailRecord? {
+        val catalog = catalog(context) ?: return null
+        if (catalogVersion(context, saved.region) == saved.catalogVersion) {
+            catalog.trail(saved.uid)?.takeIf { it.name == saved.name }?.let { return it }
         }
-        if (strict !is Found.Ok || terms.size == 1 || strict.value.size >= ENOUGH_RESULTS) return strict
-
-        val broad = ask(OverpassQueries.search(terms, lat, lon, ROUTE_SEARCH_HALF_SIZE_M, PATH_SEARCH_HALF_SIZE_M, matchAll = false)) {
-            OverpassParser.parseTrails(it, lat, lon, query = term)
-        }
-        return if (broad is Found.Ok) broad else strict // keep the strict results if the wider lookup fails
+        return SavedTrailMatching.relink(saved, catalog.trailsNamed(saved.name))
     }
 
-    /** Downloads the trail's line, joins its pieces, and (best effort) adds terrain heights. */
-    suspend fun buildRoute(trail: OsmTrail): Found<SavedRoute> {
-        val geometry = when (val r = fetchGeometry(trail)) {
-            is Found.Ok -> r.value
-            is Found.Failed -> return r
-        }
-        if (geometry.segments.isEmpty()) return Found.Failed("OpenStreetMap has no line for that trail.")
-        if (geometry.segments.size > MAX_PIECES) return Found.Failed("That trail is too long to follow in one piece. Try a shorter one.")
+    /** True if the catalog has lines for this trail, so they can be drawn on the map. */
+    suspend fun hasGeometry(context: Context, uid: String): Boolean =
+        catalog(context)?.hasGeometry(uid) == true
 
-        val line = WayStitcher.stitch(geometry.segments)
-        if (line.size < 2) return Found.Failed("OpenStreetMap has no line for that trail.")
+    /** The trail's real lines (separate pieces) and the area to zoom to, for the map preview. Null if it has none. */
+    suspend fun previewGeometry(context: Context, uid: String): TrailGeometry? =
+        catalog(context)?.previewGeometry(uid)
 
-        // A few hundred points describe the shape well and keep the elevation lookup to a handful of requests.
-        val kept = PolylineSimplifier.limitTo(line, LINE_POINTS, startToleranceM = 3.0).map { line[it] }
+    /**
+     * Turns a catalog trail's stored lines into a route (with estimated heights, if they can be looked up).
+     * **Not used by any screen for now.** The stored lines are separate, unordered pieces of a trail network, so joining
+     * them into one path is exactly what the trail preview is not trying to do. Following needs route building first.
+     */
+    suspend fun routeFor(context: Context, trail: TrailRecord): Found<SavedRoute> {
+        val catalog = catalog(context) ?: return unavailable()
+        val line = catalog.geometry(trail.uid)
+            ?: return Found.Failed("The route line for this trail is not in the catalog yet.")
+
+        val kept = PolylineSimplifier.limitTo(line, MAX_LINE_POINTS, startToleranceM = 3.0).map { line[it] }
         val heights = ElevationClient.lookup(kept)
         val gpx = GpxData(
             name = trail.name,
@@ -95,51 +130,10 @@ object TrailFinder {
         return Found.Ok(route)
     }
 
-    /**
-     * A hiking route is fetched by its id. A path is fetched in two steps: first the pieces already found, by id
-     * (quick, and enough to follow), then, as a bonus that may fail without harm, every other piece with the same
-     * name nearby, so a long trail is not cut short.
-     */
-    private suspend fun fetchGeometry(trail: OsmTrail): Found<OsmGeometry> {
-        if (trail.kind == OsmTrailKind.ROUTE) {
-            return ask(OverpassQueries.routeGeometry(trail.osmId)) { OverpassParser.parseGeometry(it) }
-        }
-        if (trail.wayIds.isEmpty()) return Found.Failed("OpenStreetMap has no line for that trail.")
+    private suspend fun catalog(context: Context): TrailCatalog? = TrailCatalogs.await(context)
 
-        val quick = when (val r = ask(OverpassQueries.pathsById(trail.wayIds.take(MAX_WAY_IDS))) { OverpassParser.parseGeometry(it) }) {
-            is Found.Ok -> r.value
-            is Found.Failed -> return r
-        }
-        val all = quick.segments.flatten()
-        if (all.isEmpty()) return Found.Ok(quick)
-
-        val query = OverpassQueries.pathsNamedIn(
-            trail.name,
-            south = all.minOf { it.lat } - COMPLETE_MARGIN_DEGREES,
-            west = all.minOf { it.lon } - COMPLETE_MARGIN_DEGREES,
-            north = all.maxOf { it.lat } + COMPLETE_MARGIN_DEGREES,
-            east = all.maxOf { it.lon } + COMPLETE_MARGIN_DEGREES,
-        )
-        val complete = ask(query) { OverpassParser.parseGeometry(it) }
-        return if (complete is Found.Ok && complete.value.segments.size >= quick.segments.size) complete else Found.Ok(quick)
+    private fun unavailable(): Found.Failed {
+        val reason = (TrailCatalogs.state.value as? CatalogState.Failed)?.message
+        return Found.Failed("The trail catalog could not be prepared" + (reason?.let { " ($it)" } ?: "") + ".")
     }
-
-    private suspend fun <T> ask(ql: String, parse: (String) -> T): Found<T> =
-        try {
-            val reply = OverpassClient.query(ql)
-            val remark = OverpassParser.errorRemark(reply)
-            if (remark != null) Found.Failed("OpenStreetMap took too long on that one. Try a more specific name.")
-            else Found.Ok(parse(reply))
-        } catch (e: OverpassUnavailable) {
-            Found.Failed(
-                if (e.looksOffline) "No internet connection."
-                else "OpenStreetMap's servers are busy or not answering. Try again in a minute.\n(${e.problems.joinToString("; ")})"
-            )
-        } catch (e: IOException) {
-            Log.w(TAG, "Overpass request failed", e)
-            Found.Failed("Could not reach OpenStreetMap (${e.javaClass.simpleName}). Try again.")
-        } catch (e: IllegalArgumentException) {
-            Log.w(TAG, "Unexpected Overpass reply", e)
-            Found.Failed("OpenStreetMap sent something unexpected. Try again in a moment.")
-        }
 }

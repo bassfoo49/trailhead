@@ -8,15 +8,16 @@ import java.io.IOException
 import java.net.URLEncoder
 
 /**
- * Turns a typed town, address or park into coordinates with OpenStreetMap's place search (Nominatim),
- * for looking for trails away from where the phone is. One request per search, as its usage policy asks.
+ * Turns a typed address, town, lake, mountain, park or landmark into coordinates with OpenStreetMap's place
+ * search (Nominatim). It is only a geocoder: it gives a point and nothing else, and the trails around that point
+ * come from the local catalog. One request per search, as its usage policy asks.
  */
 object PlaceFinder {
     suspend fun search(text: String): Found<List<Place>> {
         val cleaned = text.trim()
         if (cleaned.length < 3) return Found.Failed("Type a town, address or park name.")
         return try {
-            val url = "https://nominatim.openstreetmap.org/search?q=${URLEncoder.encode(cleaned, "UTF-8")}&format=jsonv2&limit=5"
+            val url = "https://nominatim.openstreetmap.org/search?q=${URLEncoder.encode(cleaned, "UTF-8")}&format=jsonv2&limit=5&countrycodes=us"
             Found.Ok(PlaceParser.parse(Http.get(url)))
         } catch (e: HttpStatusException) {
             currentCoroutineContext().ensureActive()

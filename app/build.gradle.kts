@@ -4,11 +4,12 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.ksp)
 }
 
 android {
     namespace = "com.trailhead.app"
-    compileSdk = 34
+    compileSdk = 36 // Room 2.8 and SQLite 2.6 need a newer compile SDK than 34; targetSdk stays 34
 
     defaultConfig {
         // MUST match the :wear applicationId and signing key for Data Layer + Play pairing.
@@ -58,6 +59,12 @@ dependencies {
 
     // Offline vector maps (.mbtiles / .pmtiles via local style + sources)
     implementation(libs.maplibre.android)
+
+    // Local trail catalog (Room on the bundled SQLite driver, which includes FTS5)
+    implementation(libs.androidx.room.runtime)
+    implementation(libs.androidx.room.ktx)
+    implementation(libs.androidx.sqlite.bundled)
+    ksp(libs.androidx.room.compiler)
 
     // Wearable Data Layer
     implementation(libs.play.services.wearable)

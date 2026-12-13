@@ -3,7 +3,9 @@ package com.trailhead.app.ui.trails
 import android.Manifest
 import android.location.Location
 import android.location.LocationManager
+import android.os.SystemClock
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -26,12 +28,15 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,14 +48,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
-import com.trailhead.app.routes.RouteRepository
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.trailhead.app.catalog.CatalogState
+import com.trailhead.app.catalog.TrailCatalogs
 import com.trailhead.app.trails.Found
 import com.trailhead.app.trails.LocationHelper
 import com.trailhead.app.trails.PlaceFinder
+import com.trailhead.app.trails.SavedTrailsRepository
 import com.trailhead.app.trails.TrailFinder
+import com.trailhead.app.ui.map.MapFocus
 import com.trailhead.app.ui.map.MapViewport
-import com.trailhead.core.osm.OsmTrail
-import com.trailhead.core.osm.OsmTrailKind
+import com.trailhead.core.catalog.MatchMode
+import com.trailhead.core.catalog.SavedTrail
+import com.trailhead.core.catalog.TrailHit
+import com.trailhead.core.catalog.TrailRecord
+import com.trailhead.core.geo.GeoPoint
 import com.trailhead.core.osm.Place
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
@@ -58,11 +70,11 @@ import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.roundToInt
 
-private sealed interface ListState {
-    data object Idle : ListState
-    data object Loading : ListState
-    data class Ready(val trails: List<OsmTrail>) : ListState
-    data class Failed(val message: String) : ListState
+private sealed interface ResultsState {
+    data object Idle : ResultsState
+    data object Loading : ResultsState
+    data class Ready(val hits: List<TrailHit>, val banner: String?) : ResultsState
+    data class Failed(val message: String) : ResultsState
 }
 
 private sealed interface PlaceState {
@@ -74,23 +86,31 @@ private sealed interface PlaceState {
 
 private data class SearchArea(val label: String, val lat: Double, val lon: Double)
 
-private const val SHOWN_AT_FIRST = 8
+private const val SHOWN_AT_FIRST = 25
 
 /**
- * Home tab: search OpenStreetMap trails by name, look for trails near you (or near a place you type), and
- * manage routes and offline maps. Nothing is looked up until you ask, and every lookup can be cancelled.
+ * Home tab. Three ways to find a trail, all answered by the offline catalog on the phone:
+ *  - trails near you (GPS, or Wi-Fi and mobile network when there is no GPS signal),
+ *  - trails near a place you type (the place is turned into coordinates; the trails still come from the catalog),
+ *  - a trail by name (partial words and small typos are fine).
+ * Tapping a trail opens its details; the route can be followed once the catalog has its line.
  */
 @Composable
-fun TrailsTab(onRouteFollowed: () -> Unit) {
+fun TrailsTab(onRouteFollowed: () -> Unit, onShowOnMap: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val catalogState by TrailCatalogs.state.collectAsStateWithLifecycle()
+    val savedTrails by SavedTrailsRepository.items.collectAsStateWithLifecycle()
 
     var query by rememberSaveable { mutableStateOf("") }
     var searchedFor by remember { mutableStateOf("") }
-    var search by remember { mutableStateOf<ListState>(ListState.Idle) }
-    var nearby by remember { mutableStateOf<ListState>(ListState.Idle) }
+    var nameResults by remember { mutableStateOf<ResultsState>(ResultsState.Idle) }
+    var nearby by remember { mutableStateOf<ResultsState>(ResultsState.Idle) }
+    var showAllName by remember { mutableStateOf(false) }
     var showAllNearby by remember { mutableStateOf(false) }
-    var building by remember { mutableStateOf<String?>(null) }
+    var includeRoads by rememberSaveable { mutableStateOf(false) }
+    // The trail pages open on top of one another (a trail, then one it connects to, ...); Back pops them.
+    var pageStack by remember { mutableStateOf<List<TrailRecord>>(emptyList()) }
 
     // Where to look: a typed place, or (when null) the phone's own location.
     var area by remember { mutableStateOf<SearchArea?>(null) }
@@ -99,13 +119,17 @@ fun TrailsTab(onRouteFollowed: () -> Unit) {
     var placeQuery by rememberSaveable { mutableStateOf("") }
     var places by remember { mutableStateOf<PlaceState>(PlaceState.Idle) }
 
-    var searchJob by remember { mutableStateOf<Job?>(null) }
+    var nameJob by remember { mutableStateOf<Job?>(null) }
     var nearbyJob by remember { mutableStateOf<Job?>(null) }
-    var followJob by remember { mutableStateOf<Job?>(null) }
     var placeJob by remember { mutableStateOf<Job?>(null) }
 
+    LaunchedEffect(Unit) {
+        TrailCatalogs.start(context)
+        SavedTrailsRepository.load(context)
+    }
+
     /** The place to look around, and a note on how it was found. Null if there is none. */
-    suspend fun center(allowMapFallback: Boolean): Pair<Double, Double>? {
+    suspend fun center(): Pair<Double, Double>? {
         area?.let {
             locationNote = null
             return it.lat to it.lon
@@ -114,27 +138,53 @@ fun TrailsTab(onRouteFollowed: () -> Unit) {
             locationNote = describe(it)
             return it.latitude to it.longitude
         }
-        if (allowMapFallback) {
-            MapViewport.camera?.target?.let {
-                locationNote = "Looking near where the Hike map was last open"
-                return it.latitude to it.longitude
-            }
-        }
         locationNote = null
         return null
+    }
+
+    /** Where a name search measures distances from, without waiting for a fix: the chosen place, the phone, or the map. */
+    fun nameSearchOrigin(): GeoPoint? {
+        area?.let { return GeoPoint(it.lat, it.lon) }
+        LocationHelper.lastKnown(context)?.let { return GeoPoint(it.latitude, it.longitude) }
+        return MapViewport.camera?.target?.let { GeoPoint(it.latitude, it.longitude) }
+    }
+
+    fun runNameSearch(text: String) {
+        nameJob?.cancel()
+        nameJob = scope.launch {
+            searchedFor = text
+            nameResults = ResultsState.Loading
+            showAllName = false
+            val result = when (val r = TrailFinder.byName(context, text, nameSearchOrigin(), includeRoads)) {
+                is Found.Ok -> ResultsState.Ready(
+                    r.value.hits,
+                    when (r.value.mode) {
+                        MatchMode.EXACT -> null
+                        MatchMode.FUZZY -> "Showing trails with similar spellings."
+                        MatchMode.PARTIAL -> "No trail matches every word. Showing the closest matches."
+                    },
+                )
+                is Found.Failed -> ResultsState.Failed(r.message)
+            }
+            ensureActive()
+            nameResults = result
+        }
     }
 
     fun loadNearby() {
         nearbyJob?.cancel()
         nearbyJob = scope.launch {
-            nearby = ListState.Loading
+            nearby = ResultsState.Loading
             showAllNearby = false
-            val here = center(allowMapFallback = false)
+            val here = center()
             val result = if (here == null) {
-                ListState.Failed("Could not get a location. Turn Location on, or enter a place below to look near it.")
-            } else when (val r = TrailFinder.nearby(here.first, here.second)) {
-                is Found.Ok -> ListState.Ready(r.value)
-                is Found.Failed -> ListState.Failed(r.message)
+                ResultsState.Failed("Could not get a location. Turn Location on, or enter a place below to look near it.")
+            } else when (val r = TrailFinder.nearby(context, here.first, here.second, includeRoads)) {
+                is Found.Ok -> ResultsState.Ready(
+                    r.value.hits,
+                    if (r.value.covered) null else "This area is not in the offline catalog yet. ${r.value.coverageText}",
+                )
+                is Found.Failed -> ResultsState.Failed(r.message)
             }
             ensureActive()
             nearby = result
@@ -143,58 +193,50 @@ fun TrailsTab(onRouteFollowed: () -> Unit) {
 
     fun cancelNearby() {
         nearbyJob?.cancel()
-        nearby = ListState.Idle
+        nearby = ResultsState.Idle
     }
 
-    fun runSearch(term: String) {
-        searchJob?.cancel()
-        searchJob = scope.launch {
-            searchedFor = term
-            search = ListState.Loading
-            val here = center(allowMapFallback = true)
-            val result = if (here == null) {
-                ListState.Failed("Allow location, or enter a place below. Searches look near where you are.")
-            } else when (val r = TrailFinder.search(term, here.first, here.second)) {
-                is Found.Ok -> ListState.Ready(r.value)
-                is Found.Failed -> ListState.Failed(r.message)
-            }
-            ensureActive()
-            search = result
+    /** Draws the trail's real lines on the Hike map and switches to it. */
+    fun showOnMap(trail: TrailRecord) {
+        val requestedAt = SystemClock.elapsedRealtime()
+        scope.launch {
+            // The lines come from the local catalog; if it has none, the map shows a dot at the trail's search point.
+            val geometry = TrailFinder.previewGeometry(context, trail.uid)
+            MapFocus.show(
+                MapFocus.Focus(
+                    key = "${trail.uid}@$requestedAt",
+                    label = trail.name,
+                    lat = trail.lat,
+                    lon = trail.lon,
+                    lines = geometry?.parts.orEmpty(),
+                    fit = geometry?.fit,
+                    requestedAtMs = requestedAt,
+                )
+            )
+            onShowOnMap()
         }
     }
 
-    fun cancelSearch() {
-        searchJob?.cancel()
-        search = ListState.Idle
+    fun openTrail(trail: TrailRecord) {
+        if (pageStack.lastOrNull()?.uid != trail.uid) pageStack = pageStack + trail
     }
 
-    fun follow(trail: OsmTrail) {
-        followJob?.cancel()
-        followJob = scope.launch {
-            building = trail.key
-            try {
-                when (val built = TrailFinder.buildRoute(trail)) {
-                    is Found.Failed -> Toast.makeText(context, built.message, Toast.LENGTH_LONG).show()
-                    is Found.Ok -> {
-                        RouteRepository.add(context, built.value)
-                        val queued = RouteRepository.follow(context, built.value.id)
-                        Toast.makeText(
-                            context,
-                            if (queued) "Following \u201C${trail.name}\u201D. Sent to your watch." else "Following \u201C${trail.name}\u201D.",
-                            Toast.LENGTH_SHORT,
-                        ).show()
-                        onRouteFollowed()
-                    }
-                }
-            } finally {
-                building = null
+    /** Where a trail page measures "nearest" from: the place searched, else the phone. Never the trail's own point. */
+    fun pageReference(): Pair<GeoPoint, String>? {
+        area?.let { return GeoPoint(it.lat, it.lon) to it.label }
+        LocationHelper.lastKnown(context)?.let { return GeoPoint(it.latitude, it.longitude) to "your location" }
+        return null
+    }
+
+    fun openSaved(saved: SavedTrail) {
+        scope.launch {
+            val trail = TrailFinder.resolveSaved(context, saved)
+            if (trail == null) {
+                Toast.makeText(context, "\u201C${saved.name}\u201D is not in this version of the catalog.", Toast.LENGTH_LONG).show()
+            } else {
+                openTrail(trail)
             }
         }
-    }
-
-    fun cancelFollow() {
-        followJob?.cancel()
-        building = null
     }
 
     fun findPlace() {
@@ -215,15 +257,13 @@ fun TrailsTab(onRouteFollowed: () -> Unit) {
         area = SearchArea(place.name, place.lat, place.lon)
         editingPlace = false
         places = PlaceState.Idle
-        search = ListState.Idle
         loadNearby() // picking a place is an explicit request to look there
     }
 
     fun useMyLocation() {
         area = null
         locationNote = null
-        nearby = ListState.Idle
-        search = ListState.Idle
+        nearby = ResultsState.Idle
     }
 
     val locationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
@@ -235,11 +275,29 @@ fun TrailsTab(onRouteFollowed: () -> Unit) {
         else locationPermission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
     }
 
+    val page = pageStack.lastOrNull()
+    if (page != null) {
+        val reference = pageReference()
+        BackHandler { pageStack = pageStack.dropLast(1) }
+        TrailDetailScreen(
+            trail = page,
+            reference = reference?.first,
+            referenceName = reference?.second,
+            includeRoads = includeRoads,
+            onBack = { pageStack = pageStack.dropLast(1) },
+            onOpenTrail = { openTrail(it) },
+            onShowOnMap = { showOnMap(it) },
+        )
+        return
+    }
+
     LazyColumn(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item { Text("Trails", style = MaterialTheme.typography.headlineSmall) }
+
+        item { CatalogStatus(catalogState, onRetry = { TrailCatalogs.retry(context) }) }
 
         item {
             OutlinedTextField(
@@ -247,34 +305,49 @@ fun TrailsTab(onRouteFollowed: () -> Unit) {
                 onValueChange = { query = it },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
-                placeholder = { Text("Search for a trail by name") },
+                placeholder = { Text("Search trails by name") },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                 trailingIcon = {
                     if (query.isNotEmpty()) {
-                        IconButton(onClick = { query = ""; cancelSearch() }) {
+                        IconButton(onClick = { query = ""; nameJob?.cancel(); nameResults = ResultsState.Idle }) {
                             Icon(Icons.Default.Close, contentDescription = "Clear search")
                         }
                     }
                 },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { if (query.isNotBlank()) runSearch(query) }),
+                keyboardActions = KeyboardActions(onSearch = { if (query.isNotBlank()) runNameSearch(query) }),
             )
         }
 
-        if (search !is ListState.Idle) {
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Switch(
+                    checked = includeRoads,
+                    onCheckedChange = {
+                        includeRoads = it
+                        if (nameResults !is ResultsState.Idle && searchedFor.isNotBlank()) runNameSearch(searchedFor)
+                        if (nearby !is ResultsState.Idle) loadNearby()
+                    },
+                )
+                Text(
+                    "Include forest roads, streets and city walkways",
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(start = 12.dp),
+                )
+            }
+        }
+
+        if (nameResults !is ResultsState.Idle) {
             item { Text("Results for \u201C$searchedFor\u201D", style = MaterialTheme.typography.titleMedium) }
             item {
-                TrailList(
-                    state = search,
-                    empty = "No trails with those words nearby. Try one word, or a different spelling.",
-                    building = building,
-                    shownAtFirst = Int.MAX_VALUE,
-                    showAll = true,
-                    onShowAll = {},
-                    onRetry = { runSearch(searchedFor) },
-                    onCancelLookup = ::cancelSearch,
-                    onFollow = ::follow,
-                    onCancelFollow = ::cancelFollow,
+                ResultsCard(
+                    state = nameResults,
+                    empty = "No trails match. Try fewer letters or another spelling.",
+                    showAll = showAllName,
+                    onShowAll = { showAllName = true },
+                    onRetry = { runNameSearch(searchedFor) },
+                    onCancel = { nameJob?.cancel(); nameResults = ResultsState.Idle },
+                    onOpen = { openTrail(it.trail) },
                 )
             }
         }
@@ -298,19 +371,27 @@ fun TrailsTab(onRouteFollowed: () -> Unit) {
             )
         }
 
-        if (nearby !is ListState.Idle) {
+        if (nearby !is ResultsState.Idle) {
             item {
-                TrailList(
+                ResultsCard(
                     state = nearby,
-                    empty = "No named trails found within about 4 miles.",
-                    building = building,
-                    shownAtFirst = SHOWN_AT_FIRST,
+                    empty = "No trails within ${TrailFinder.RADIUS_MILES.toInt()} miles of here in the catalog.",
                     showAll = showAllNearby,
                     onShowAll = { showAllNearby = true },
                     onRetry = ::loadNearby,
-                    onCancelLookup = ::cancelNearby,
-                    onFollow = ::follow,
-                    onCancelFollow = ::cancelFollow,
+                    onCancel = ::cancelNearby,
+                    onOpen = { openTrail(it.trail) },
+                )
+            }
+        }
+
+        if (savedTrails.isNotEmpty()) {
+            item { Text("Saved trails", style = MaterialTheme.typography.titleMedium) }
+            item {
+                SavedTrailsCard(
+                    items = savedTrails,
+                    onOpen = { openSaved(it) },
+                    onRemove = { scope.launch { SavedTrailsRepository.remove(context, it) } },
                 )
             }
         }
@@ -323,11 +404,43 @@ fun TrailsTab(onRouteFollowed: () -> Unit) {
 
         item {
             Text(
-                "Trail data \u00A9 OpenStreetMap contributors. Place search: OpenStreetMap Nominatim. Terrain heights: Copernicus DEM via Open-Meteo.",
+                "Trail catalog \u00A9 OpenStreetMap contributors, stored on this phone. Place lookup: OpenStreetMap Nominatim. " +
+                    "Terrain heights: Copernicus DEM via Open-Meteo.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+    }
+}
+
+/** Shown while the catalog is first loaded (a few seconds, once), and if that goes wrong. */
+@Composable
+private fun CatalogStatus(state: CatalogState, onRetry: () -> Unit) {
+    when (state) {
+        CatalogState.Idle -> Unit
+        is CatalogState.Preparing -> Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Preparing the offline trail catalog", style = MaterialTheme.typography.titleSmall)
+                LinearProgressIndicator(progress = { state.fraction }, modifier = Modifier.fillMaxWidth())
+                Text(
+                    state.message + " This only happens the first time.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        is CatalogState.Failed -> Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("The trail catalog could not be prepared.", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.error)
+                Text(state.message, style = MaterialTheme.typography.bodySmall)
+                OutlinedButton(onClick = onRetry) { Text("Try again") }
+            }
+        }
+        is CatalogState.Ready -> Text(
+            String.format(Locale.US, "Offline catalog: %,d trails, no internet needed to search.", state.trailCount),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -405,53 +518,40 @@ private fun SearchAreaCard(
 }
 
 @Composable
-private fun TrailList(
-    state: ListState,
+private fun ResultsCard(
+    state: ResultsState,
     empty: String,
-    building: String?,
-    shownAtFirst: Int,
     showAll: Boolean,
     onShowAll: () -> Unit,
     onRetry: () -> Unit,
-    onCancelLookup: () -> Unit,
-    onFollow: (OsmTrail) -> Unit,
-    onCancelFollow: () -> Unit,
+    onCancel: () -> Unit,
+    onOpen: (TrailHit) -> Unit,
 ) {
     Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             when (state) {
-                ListState.Idle -> Unit
-                ListState.Loading -> Row(verticalAlignment = Alignment.CenterVertically) {
+                ResultsState.Idle -> Unit
+                ResultsState.Loading -> Row(verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
-                    Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                        Text("Looking\u2026", style = MaterialTheme.typography.bodyMedium)
-                        Text(
-                            "OpenStreetMap's free servers can be slow. This can take up to a minute.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    OutlinedButton(onClick = onCancelLookup) { Text("Cancel") }
+                    Text("Looking\u2026", modifier = Modifier.weight(1f).padding(horizontal = 12.dp), style = MaterialTheme.typography.bodyMedium)
+                    OutlinedButton(onClick = onCancel) { Text("Cancel") }
                 }
-                is ListState.Failed -> {
+                is ResultsState.Failed -> {
                     Text(state.message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
                     OutlinedButton(onClick = onRetry) { Text("Try again") }
                 }
-                is ListState.Ready -> {
-                    if (state.trails.isEmpty()) Text(empty, style = MaterialTheme.typography.bodyMedium)
-                    val shown = if (showAll) state.trails else state.trails.take(shownAtFirst)
-                    shown.forEachIndexed { index, trail ->
-                        if (index > 0) HorizontalDivider()
-                        TrailRow(
-                            trail = trail,
-                            busy = building == trail.key,
-                            anyBusy = building != null,
-                            onFollow = { onFollow(trail) },
-                            onCancel = onCancelFollow,
-                        )
+                is ResultsState.Ready -> {
+                    state.banner?.let {
+                        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    if (!showAll && state.trails.size > shown.size) {
-                        OutlinedButton(onClick = onShowAll) { Text("Show ${state.trails.size - shown.size} more") }
+                    if (state.hits.isEmpty()) Text(empty, style = MaterialTheme.typography.bodyMedium)
+                    val shown = if (showAll) state.hits else state.hits.take(SHOWN_AT_FIRST)
+                    shown.forEachIndexed { index, hit ->
+                        if (index > 0) HorizontalDivider()
+                        HitRow(hit, onClick = { onOpen(hit) })
+                    }
+                    if (!showAll && state.hits.size > shown.size) {
+                        OutlinedButton(onClick = onShowAll) { Text("Show ${state.hits.size - shown.size} more") }
                     }
                 }
             }
@@ -460,30 +560,26 @@ private fun TrailList(
 }
 
 @Composable
-private fun TrailRow(trail: OsmTrail, busy: Boolean, anyBusy: Boolean, onFollow: () -> Unit, onCancel: () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(trail.name, style = MaterialTheme.typography.titleSmall)
-            Text(subtitle(trail), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        if (busy) {
-            CircularProgressIndicator(Modifier.padding(end = 8.dp).size(22.dp), strokeWidth = 2.dp)
-            OutlinedButton(onClick = onCancel) { Text("Cancel") }
-        } else {
-            Button(onClick = onFollow, enabled = !anyBusy) { Text("Follow") }
-        }
+private fun HitRow(hit: TrailHit, onClick: () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(hit.trail.name, style = MaterialTheme.typography.titleSmall)
+        Text(subtitle(hit), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
-private fun subtitle(trail: OsmTrail): String {
-    val away = trail.distanceFromOriginM / 1609.344
-    return listOfNotNull(
-        if (trail.kind == OsmTrailKind.ROUTE) "Hiking route" else "Trail",
-        trail.network,
-        trail.ref?.let { "ref $it" },
-        trail.lengthKm?.let { String.format(Locale.US, "%.1f mi", it / 1.609344) },
-        if (away < 0.1) "right here" else String.format(Locale.US, "%.1f mi away", away),
-    ).joinToString("  \u00B7  ")
+private fun subtitle(hit: TrailHit): String = listOfNotNull(
+    hit.distanceMiles?.let { if (it < 0.1) "right here" else String.format(Locale.US, "%.1f mi away", it) },
+    "${lengthText(hit.trail.lengthMiles)} long",
+    hit.trail.kind.label + if (hit.trail.hiking) "" else ", road or street",
+).joinToString("  \u00B7  ")
+
+private fun lengthText(miles: Double): String = when {
+    miles < 0.1 -> "under 0.1 mi"
+    miles < 10.0 -> String.format(Locale.US, "%.1f mi", miles)
+    else -> String.format(Locale.US, "%.0f mi", miles)
 }
 
 /** How the phone found its position, so a rough Wi-Fi or mobile-network fix is not mistaken for GPS. */

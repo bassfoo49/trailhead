@@ -18,6 +18,16 @@ object LocationHelper {
         context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
             context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
+    /** The newest fix the phone already has, at once (never waits); null without permission or if there is none. */
+    @SuppressLint("MissingPermission")
+    fun lastKnown(context: Context): Location? {
+        if (!hasPermission(context)) return null
+        val manager = context.getSystemService(LocationManager::class.java) ?: return null
+        return listOf(LocationManager.FUSED_PROVIDER, LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
+            .mapNotNull { runCatching { manager.getLastKnownLocation(it) }.getOrNull() }
+            .maxByOrNull { it.time }
+    }
+
     /** A recent fix if there is one, otherwise a fresh one (waiting up to a few seconds); null without permission or signal. */
     @SuppressLint("MissingPermission")
     suspend fun current(context: Context): Location? {

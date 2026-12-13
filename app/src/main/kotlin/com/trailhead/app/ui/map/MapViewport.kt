@@ -13,4 +13,7 @@ internal object MapViewport {
 
     /** The route the camera last zoomed to, so choosing a route zooms once but panning is left alone. */
     var fittedRouteKey: String? = null
+
+    /** The chosen trail the camera last moved to, so it moves there once and panning is left alone afterwards. */
+    var focusedKey: String? = null
 }

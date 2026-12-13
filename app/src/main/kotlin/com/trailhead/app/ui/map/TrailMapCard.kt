@@ -4,6 +4,8 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
+import android.os.SystemClock
+import android.util.Log
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -15,6 +17,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Download
@@ -132,6 +139,38 @@ fun TrailMapCard(
     LaunchedEffect(style, track) { style?.let { MapOverlays.setTrack(it, track) } }
     LaunchedEffect(style, route) { style?.let { MapOverlays.setRoute(it, route) } }
     LaunchedEffect(style, pins) { style?.let { MapOverlays.setPins(it, pins) } }
+    // A trail chosen in the Trails tab: mark it, and move there once.
+    val focus by MapFocus.current.collectAsStateWithLifecycle()
+    LaunchedEffect(style, focus) {
+        style?.let {
+            MapOverlays.setPreview(it, focus?.lines.orEmpty())
+            // With the real lines on screen a single dot would only mislead: it can sit away from them.
+            MapOverlays.setFocus(it, focus?.takeIf { f -> f.lines.isEmpty() }?.let { f -> GeoPoint(f.lat, f.lon) })
+        }
+    }
+    LaunchedEffect(map, style, focus) {
+        val m = map ?: return@LaunchedEffect
+        val f = focus
+        if (f == null) {
+            MapViewport.focusedKey = null
+            return@LaunchedEffect
+        }
+        if (style == null || MapViewport.focusedKey == f.key) return@LaunchedEffect
+        val box = f.fit
+        when {
+            box != null -> fitCamera(m, listOf(GeoPoint(box.south, box.west), GeoPoint(box.north, box.east)))
+            f.lines.isNotEmpty() -> fitCamera(m, f.lines.flatten())
+            else -> m.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(f.lat, f.lon), 13.0))
+        }
+        MapViewport.focusedKey = f.key
+        centered = true
+        if (f.requestedAtMs > 0L) {
+            Log.i(
+                "TrailPreview",
+                "${f.label}: ${f.lines.size} pieces, ${f.lines.sumOf { it.size }} points shown ${SystemClock.elapsedRealtime() - f.requestedAtMs} ms after the tap",
+            )
+        }
+    }
     // Zoom to a route once, when it is first chosen; after that the user's panning is left alone.
     LaunchedEffect(style, route, routeKey) {
         val m = map ?: return@LaunchedEffect
@@ -243,6 +282,27 @@ fun TrailMapCard(
                         color = MaterialTheme.colorScheme.onErrorContainer,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                     )
+                }
+            }
+            focus?.let { f ->
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    modifier = Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = 68.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 12.dp)) {
+                        Text(
+                            text = f.label,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.widthIn(max = 220.dp),
+                        )
+                        IconButton(onClick = { MapFocus.clear() }, modifier = Modifier.size(32.dp)) {
+                            Icon(Icons.Default.Close, contentDescription = "Clear the trail marker", modifier = Modifier.size(16.dp))
+                        }
+                    }
                 }
             }
             if (packs.any { !it.isBase && it.bounds != null }) {

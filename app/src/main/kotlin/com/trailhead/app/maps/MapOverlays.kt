@@ -23,6 +23,7 @@ import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.LineString
+import org.maplibre.geojson.MultiLineString
 import org.maplibre.geojson.Point
 
 /** The orange route, green breadcrumb trail and amber pins drawn over whichever base map is showing. */
@@ -33,6 +34,8 @@ object MapOverlays {
     private const val PACKS_SOURCE = "packs-src"
     private const val START_SOURCE = "start-src"
     private const val END_SOURCE = "end-src"
+    private const val FOCUS_SOURCE = "focus-src"
+    private const val PREVIEW_SOURCE = "preview-src"
 
     private val ROUTE_ORANGE = Color.parseColor("#FF9800")
     private val TRACK_GREEN = Color.parseColor("#39FF14")
@@ -40,6 +43,7 @@ object MapOverlays {
     private val PACK_BLUE = Color.parseColor("#2979FF")
     private val START_GREEN = Color.parseColor("#43A047")
     private val END_RED = Color.parseColor("#E53935")
+    private val FOCUS_MAGENTA = Color.parseColor("#D81B60")
 
     /** Must run each time a style finishes loading: changing the base map removes our sources and layers. */
     fun install(style: Style) {
@@ -49,6 +53,8 @@ object MapOverlays {
         style.addSource(GeoJsonSource(PACKS_SOURCE))
         style.addSource(GeoJsonSource(START_SOURCE))
         style.addSource(GeoJsonSource(END_SOURCE))
+        style.addSource(GeoJsonSource(FOCUS_SOURCE))
+        style.addSource(GeoJsonSource(PREVIEW_SOURCE))
 
         // Outlines of areas saved for offline use go underneath everything else.
         style.addLayer(
@@ -59,6 +65,24 @@ object MapOverlays {
             )
         )
 
+        // A trail chosen from the catalog: all of its pieces, in one colour with a white edge so it shows on any map.
+        style.addLayer(
+            LineLayer("preview-casing", PREVIEW_SOURCE).withProperties(
+                lineColor(Color.WHITE),
+                lineOpacity(0.9f),
+                lineWidth(8f),
+                lineCap(Property.LINE_CAP_ROUND),
+                lineJoin(Property.LINE_JOIN_ROUND),
+            )
+        )
+        style.addLayer(
+            LineLayer("preview-line", PREVIEW_SOURCE).withProperties(
+                lineColor(FOCUS_MAGENTA),
+                lineWidth(4.5f),
+                lineCap(Property.LINE_CAP_ROUND),
+                lineJoin(Property.LINE_JOIN_ROUND),
+            )
+        )
         style.addLayer(
             LineLayer("route-line", ROUTE_SOURCE).withProperties(
                 lineColor(ROUTE_ORANGE),
@@ -104,6 +128,12 @@ object MapOverlays {
                 circleStrokeWidth(2f),
             )
         )
+        // A trail chosen from the catalog: one point, drawn above everything else.
+        style.addLayer(
+            CircleLayer("focus-dot", FOCUS_SOURCE).withProperties(
+                circleRadius(11f), circleColor(FOCUS_MAGENTA), circleStrokeColor(Color.WHITE), circleStrokeWidth(3f),
+            )
+        )
     }
 
     fun setTrack(style: Style, track: List<TrackPoint>) =
@@ -138,6 +168,32 @@ object MapOverlays {
                 }
             )
         )
+
+    /** The real lines of the trail chosen in the Trails tab: every piece drawn together, or nothing. */
+    fun setPreview(style: Style, lines: List<List<GeoPoint>>) {
+        val drawable = lines.filter { it.size >= 2 }
+        style.getSourceAs<GeoJsonSource>(PREVIEW_SOURCE)?.setGeoJson(
+            if (drawable.isEmpty()) {
+                FeatureCollection.fromFeatures(emptyList<Feature>())
+            } else {
+                FeatureCollection.fromFeatures(
+                    listOf(
+                        Feature.fromGeometry(
+                            MultiLineString.fromLngLats(drawable.map { part -> part.map { Point.fromLngLat(it.lon, it.lat) } })
+                        )
+                    )
+                )
+            }
+        )
+    }
+
+    /** The trail chosen in the Trails tab, or nothing. */
+    fun setFocus(style: Style, point: GeoPoint?) {
+        style.getSourceAs<GeoJsonSource>(FOCUS_SOURCE)?.setGeoJson(
+            if (point == null) FeatureCollection.fromFeatures(emptyList<Feature>())
+            else FeatureCollection.fromFeatures(listOf(Feature.fromGeometry(Point.fromLngLat(point.lon, point.lat))))
+        )
+    }
 
     /** Green dot at the start of a track and red dot at its end. */
     fun setEnds(style: Style, start: TrackPoint?, end: TrackPoint?) {

@@ -27,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import com.trailhead.app.catalog.TrailCatalogs
 import com.trailhead.app.maps.OfflineMaps
 import com.trailhead.app.routes.RouteRepository
 import com.trailhead.app.sync.PhoneRepository
@@ -51,6 +52,7 @@ fun TrailheadApp() {
     var tab by rememberSaveable { mutableStateOf(Tab.TRAILS) }
 
     LaunchedEffect(Unit) {
+        TrailCatalogs.start(context) // opens the offline trail catalog (first launch: loads it from the bundled file)
         PhoneRepository.purgeAllDeleted(context) // an unconfirmed delete from a previous run is final now
         PhoneRepository.refreshHikes(context)
         RouteRepository.refresh(context)
@@ -76,7 +78,7 @@ fun TrailheadApp() {
         Surface(Modifier.fillMaxSize().padding(padding)) {
             Box(Modifier.fillMaxSize()) {
                 when (tab) {
-                    Tab.TRAILS -> TrailsTab(onRouteFollowed = { tab = Tab.HIKE })
+                    Tab.TRAILS -> TrailsTab(onRouteFollowed = { tab = Tab.HIKE }, onShowOnMap = { tab = Tab.HIKE })
                     Tab.HIKE -> HikeTab(onOpenTrails = { tab = Tab.TRAILS }, onOpenLogbook = { tab = Tab.LOGBOOK })
                     Tab.LOGBOOK -> LogbookTab(snackbar, scope)
                     Tab.SETTINGS -> SettingsTab()
