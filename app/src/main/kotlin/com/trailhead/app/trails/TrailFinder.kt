@@ -1,13 +1,18 @@
 package com.trailhead.app.trails
 
 import android.content.Context
+import android.util.Log
+import android.os.SystemClock
 import com.trailhead.app.catalog.CatalogState
 import com.trailhead.app.catalog.TrailCatalogs
 import com.trailhead.core.catalog.Connection
+import com.trailhead.core.catalog.ContextRole
 import com.trailhead.core.catalog.ConnectionList
 import com.trailhead.core.catalog.NameSearchResult
 import com.trailhead.core.catalog.SavedTrail
 import com.trailhead.core.catalog.SavedTrailMatching
+import com.trailhead.core.catalog.TrailContext
+import com.trailhead.core.catalog.TrailContextBuilder
 import com.trailhead.core.catalog.TrailPage
 import com.trailhead.core.catalog.TrailCatalog
 import com.trailhead.core.catalog.TrailGeometry
@@ -81,6 +86,33 @@ object TrailFinder {
         return Found.Ok(
             TrailDetail(trail, geometry, connections, junctions, TrailPage.notes(trail, geometry, connections.size), version)
         )
+    }
+
+    /**
+     * The Trail In Context view for a trail page. [anchor] is the junction the user came through (for a long or large
+     * trail); [reference] is the place searched or the phone. Null if the trail has no lines to draw.
+     */
+    suspend fun context(
+        context: Context,
+        trail: TrailRecord,
+        anchor: GeoPoint?,
+        reference: GeoPoint?,
+        marginMiles: Double,
+        includeRoads: Boolean,
+    ): TrailContext? {
+        val catalog = catalog(context) ?: return null
+        val geometry = catalog.previewGeometry(trail.uid) ?: return null
+        val started = SystemClock.elapsedRealtime()
+        val view = TrailContextBuilder.build(catalog, trail, geometry.parts, geometry.fit, anchor, reference, marginMiles, includeRoads)
+        if (view != null) {
+            Log.i(
+                "TrailContext",
+                "${trail.name}: ${view.count(ContextRole.DIRECT)} direct, ${view.count(ContextRole.SECOND_RING)} second ring, " +
+                    "${view.count(ContextRole.NEARBY)} nearby, ${view.trails.sumOf { t -> t.lines.sumOf { it.size } }} points, " +
+                    "built in ${SystemClock.elapsedRealtime() - started} ms" + if (view.overview) " (overview)" else "",
+            )
+        }
+        return view
     }
 
     suspend fun catalogVersion(context: Context, region: String): String? =

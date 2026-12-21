@@ -86,6 +86,9 @@ private sealed interface PlaceState {
 
 private data class SearchArea(val label: String, val lat: Double, val lon: Double)
 
+/** A trail page on the back stack, with the junction it was opened through (null when opened from a list). */
+private data class PageEntry(val trail: TrailRecord, val anchor: GeoPoint?)
+
 private const val SHOWN_AT_FIRST = 25
 
 /**
@@ -110,7 +113,7 @@ fun TrailsTab(onRouteFollowed: () -> Unit, onShowOnMap: () -> Unit) {
     var showAllNearby by remember { mutableStateOf(false) }
     var includeRoads by rememberSaveable { mutableStateOf(false) }
     // The trail pages open on top of one another (a trail, then one it connects to, ...); Back pops them.
-    var pageStack by remember { mutableStateOf<List<TrailRecord>>(emptyList()) }
+    var pageStack by remember { mutableStateOf<List<PageEntry>>(emptyList()) }
 
     // Where to look: a typed place, or (when null) the phone's own location.
     var area by remember { mutableStateOf<SearchArea?>(null) }
@@ -217,8 +220,8 @@ fun TrailsTab(onRouteFollowed: () -> Unit, onShowOnMap: () -> Unit) {
         }
     }
 
-    fun openTrail(trail: TrailRecord) {
-        if (pageStack.lastOrNull()?.uid != trail.uid) pageStack = pageStack + trail
+    fun openTrail(trail: TrailRecord, anchor: GeoPoint? = null) {
+        if (pageStack.lastOrNull()?.trail?.uid != trail.uid) pageStack = pageStack + PageEntry(trail, anchor)
     }
 
     /** Where a trail page measures "nearest" from: the place searched, else the phone. Never the trail's own point. */
@@ -280,12 +283,13 @@ fun TrailsTab(onRouteFollowed: () -> Unit, onShowOnMap: () -> Unit) {
         val reference = pageReference()
         BackHandler { pageStack = pageStack.dropLast(1) }
         TrailDetailScreen(
-            trail = page,
+            trail = page.trail,
+            anchor = page.anchor,
             reference = reference?.first,
             referenceName = reference?.second,
             includeRoads = includeRoads,
             onBack = { pageStack = pageStack.dropLast(1) },
-            onOpenTrail = { openTrail(it) },
+            onOpenTrail = { trail, anchor -> openTrail(trail, anchor) },
             onShowOnMap = { showOnMap(it) },
         )
         return
