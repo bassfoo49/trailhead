@@ -2,6 +2,11 @@ name: Washington OSM download and validation
 
 on:
   workflow_dispatch:
+    inputs:
+      snapshot_url:
+        description: "Geofabrik .osm.pbf URL (default: validated 2026-12-22 snapshot), or 'latest'"
+        type: string
+        default: https://download.geofabrik.de/north-america/us/washington/washington-261222.osm.pbf
 
 permissions:
   contents: read
@@ -12,6 +17,9 @@ jobs:
     timeout-minutes: 60
     env:
       LATEST_URL: https://download.geofabrik.de/north-america/us/washington-latest.osm.pbf
+      PINNED_URL: https://download.geofabrik.de/north-america/us/washington/washington-261222.osm.pbf
+      PINNED_SHA256: 04238fae2ba9beead035d8aa8d83da3a37d795abcc66208886cfaf92ecaebb71
+      SNAPSHOT_URL: ${{ inputs.snapshot_url }}
     steps:
       - uses: actions/checkout@v7
 
@@ -20,13 +28,21 @@ jobs:
           python-version: "3.12"
 
       - name: Install dependencies
-        run: pip install -r tools/osm_pipeline/requirements.txt
+        run: pip install -r tools/osm_pipeline/requirements-dev.txt
 
       - name: Download PBF and checksum
         run: |
           mkdir -p data
+          case "$SNAPSHOT_URL" in
+            latest) requested="$LATEST_URL" ;;
+            https://download.geofabrik.de/*) requested="$SNAPSHOT_URL" ;;
+            *) echo "::error::snapshot_url must be 'latest' or a download.geofabrik.de URL"; exit 1 ;;
+          esac
           # Record the URL after redirects so the checksum matches the same snapshot.
-          url=$(curl -fSL --retry 3 -o data/washington.osm.pbf -w '%{url_effective}' "$LATEST_URL")
+          if ! url=$(curl -fSL --retry 3 -o data/washington.osm.pbf -w '%{url_effective}' "$requested"); then
+            echo "::error::Download failed for $requested. Geofabrik may have removed this dated file; rerun with snapshot_url=latest."
+            exit 1
+          fi
           echo "SOURCE_URL=$url" >> "$GITHUB_ENV"
           curl -fSL --retry 3 -o data/washington.osm.pbf.md5 "$url.md5"
 
@@ -37,6 +53,37 @@ jobs:
             --source-url "${SOURCE_URL:-$LATEST_URL}" \
             --md5-file data/washington.osm.pbf.md5 \
             --out-dir report
+
+      # The steps below have no `if`, so they run only when everything above passed.
+      - name: Confirm pinned snapshot
+        run: |
+          if [ "$SOURCE_URL" = "$PINNED_URL" ]; then
+            echo "$PINNED_SHA256  data/washington.osm.pbf" | sha256sum -c -
+          fi
+
+      - name: Test network pipeline
+        env:
+          REQUIRE_OSMIUM: "1"
+        run: python -m pytest -q tools/osm_pipeline/tests
+
+      - name: Build trail network
+        run: |
+          python tools/osm_pipeline/build_network.py data/washington.osm.pbf \
+            --source-report report/validation.json \
+            --out out/wa-trail-network.sqlite \
+            --report-dir report
+
+      - name: Upload network
+        uses: actions/upload-artifact@v7
+        with:
+          name: wa-trail-network
+          path: out/wa-trail-network.sqlite
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Summarize
+        if: ${{ !cancelled() }}
+        run: cat report/*.md >> "$GITHUB_STEP_SUMMARY" || true
 
       - name: Upload report
         if: ${{ !cancelled() }}
