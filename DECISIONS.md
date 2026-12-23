@@ -1,0 +1,148 @@
+# Trailhead: Decisions
+
+Architectural memory. Each entry: **Decision / Reasoning / Consequences**. "Owner" decisions should not be reversed without asking. Entries marked *(inferred)* have reasoning reconstructed by Claude that the owner has not confirmed. Append new decisions; if one is replaced, mark it superseded instead of deleting it.
+
+## Product
+
+### D-01 Three surfaces: Trails = discovery, Hike = current or planned route, Logbook = history (owner)
+- **Reasoning:** possibility, present and past need different screens and different data.
+- **Consequences:** exploring never changes the current route. The only crossing is "Show on map". Saved trails live under Trails.
+
+### D-02 A trail is not a hike (owner and design)
+- **Reasoning:** a catalog record is every piece of line with one name: no start, end or order, possibly several places or hundreds of miles.
+- **Consequences:** "Trail network length"; no hike distances from the catalog; no automatic paths; long and scattered trails get special handling.
+
+### D-03 Catalog and Logbook stay separate
+- **Reasoning:** the catalog is rebuildable reference data with unstable ids; recordings are irreplaceable personal history.
+- **Consequences:** catalog in a database that may be dropped; user data in files. User data copies what it needs from the catalog.
+
+### D-04 Recorded hikes may become preferred routes (owner direction, not built)
+- **Reasoning:** a walked track is ordered, continuous and proven.
+- **Consequences:** routes need a recorded source type; the Logbook entry is copied, never altered.
+
+### D-05 Discovery before planning: Trail In Context before Add To Hike (owner)
+- **Reasoning:** without seeing how trails relate, Add To Hike is a list of names.
+- **Consequences:** Add To Hike will be a selection step inside the context view.
+
+### D-06 Do not wait for a perfect catalog (owner)
+- **Reasoning:** discovery value now beats another data project.
+- **Consequences:** catalog v3 (same-name splitting) is not a prerequisite; known leakage is documented.
+
+## Data and catalog
+
+### D-07 Local catalog; never a live trail lookup (owner)
+- **Reasoning:** live Overpass queries on public servers timed out repeatedly and failed; a local database is instant, free and works without signal.
+- **Consequences:** data is as fresh as the last export. Only coordinates for typed places come from Nominatim. Superseded: the Overpass slices (code removed). Researched and dropped: Nominatim as a trail source.
+
+### D-08 Room on bundled SQLite with a hand-made FTS5 index
+- **Reasoning:** Android's SQLite lacks FTS5.
+- **Consequences:** a native library in the APK; database is derived, so no migrations.
+
+### D-09 Search widens only when nothing matched: exact, then fuzzy, then partial
+- **Reasoning:** always widening buried exact matches.
+- **Consequences:** keep this order.
+
+### D-10 Road-like records are hidden, not deleted
+- **Reasoning:** name rules will sometimes be wrong.
+- **Consequences:** "Include forest roads, streets and city walkways" reveals them; the switch also governs the context view.
+
+### D-11 Dissolved catalog for search; raw segments as the future source of truth (owner agreed)
+- **Reasoning:** dissolving by name gives one searchable record but destroys connectivity and merges unrelated trails.
+- **Consequences:** routing must be built from unsimplified raw segments, not from the catalog.
+
+### D-12 Trailheads are supplemental, not authoritative *(inferred)*
+- **Reasoning:** trailhead data is sparse and many hikes start elsewhere.
+- **Consequences:** no feature may require one.
+
+### D-13 Version-locked file set; trail ids are unstable
+- **Reasoning:** each export renumbers ids.
+- **Consequences:** catalog, geometry and links are generated together and imported only when versions match; newest catalog per state wins; saved trails match by version and id, else by name and nearness.
+
+### D-14 Lengths are recomputed from the geometry
+- **Reasoning:** the exports measured in Web Mercator (about 49% too long).
+- **Consequences:** the script replaces `distance_miles` and keeps the original. Fix the export some day.
+
+### D-15 trail_links are junctions only (owner)
+- **Reasoning:** a shared point is how OpenStreetMap states a connection. Names and closeness are guesses.
+- **Consequences:** only junctions drive connections and future planning. Near misses and name families are information only. Computed from unsimplified lines; stored from both sides.
+
+## Trail experience
+
+### D-16 Trail Preview draws every piece, unjoined
+- **Reasoning:** pieces are unordered; joining would invent trail.
+- **Consequences:** previews can look broken (Lake Serene: 40 pieces). Catalog trails have no "Follow" button.
+
+### D-17 Trail Detail Page replaces the dialog (owner)
+- **Reasoning:** room to explain a trail, consistent with the Logbook's detail flow.
+- **Consequences:** back stack of trail pages; wording "Trail network length"; **25 miles** is the long-trail threshold (Loowit Trail at 24.9 falls just under); five connections shown, then "Show all"; saved trails in `saved-trails.json`.
+
+### D-18 Trail In Context keeps relationships visible (owner)
+- **Reasoning:** "What can I do from here?" needs the neighbouring trails, not one line on grey.
+- **Consequences:** four roles: selected, direct, second ring, nearby. Roles from junctions only. Nearby is dimmed and says "no mapped junction".
+
+### D-19 Include the second ring (owner)
+- **Reasoning:** Three Corner Rock reaches the PCT only through its North trail.
+- **Consequences:** two steps, never more; capped at 12 (nearby at 40).
+
+### D-20 Selection preserves context; navigation is explicit (owner)
+- **Reasoning:** opening a neighbour used to make the original trail vanish.
+- **Consequences:** tap highlights; "Open page" navigates, anchored on the shared junction. Connects to rows select first.
+
+### D-21 Flat drawing before a map (owner)
+- **Reasoning:** smaller, offline, no second map; tests whether the relationships are useful.
+- **Consequences:** no terrain; `TrailContext` is renderer-independent so a map can replace the canvas.
+
+### D-22 Window and anchor rules (owner approved)
+- **Reasoning:** a 500-mile trail has no useful centre, and its search point is meaningless.
+- **Consequences:** 1 mile margin (Wider/Closer 1, 2, 4); long trails and trails over 10 miles across use a junction anchor (arrived-through, else nearest to the place or phone), else an overview. "Show on map" unchanged.
+
+## Devices, maps and process
+
+### D-23 A hike starts on the watch only
+- **Reasoning:** sensors and session live there.
+- **Consequences:** the phone observes and can pause, resume, end.
+
+### D-24 Latest-value data by message, durable data by data items
+- **Reasoning:** only the newest telemetry matters; pins and finished hikes must survive dropouts.
+- **Consequences:** contract lives in `:core`; watch and phone builds must match.
+
+### D-25 Storm alert needs a pressure drop while not climbing
+- **Reasoning:** climbing lowers pressure too.
+- **Consequences:** 1 h and 3 h windows with GPS altitude gate; thresholds 1.5 and 2.5 hPa.
+
+### D-26 USGS raster tiles, US only; protected basic map (owner accepted)
+- **Reasoning:** public domain, no key, no billing, works offline. A blank map is dangerous.
+- **Consequences:** blurry past native zoom; the basic US pack survives "Delete all" and downloads only on unmetered networks.
+
+### D-27 Nothing slow runs by itself; lookups can be cancelled (owner)
+- **Consequences:** no automatic nearby search on opening the tab.
+
+### D-28 Logic in `:core`; zips for delivery; say what is unverified
+- **Reasoning:** Claude cannot build Android.
+- **Consequences:** testable logic stays pure Kotlin; expected errors are reported back by the owner; deletions need scripts.
+
+### D-29 Imperial units, GPX interchange, fixed 185 bpm maximum (owner preference)
+- **Consequences:** a settings option is possible later.
+
+## Added 2026-12-23
+
+### D-30 An urban word alone does not hide a record that joins a hiking trail
+- **Reasoning:** "bridge", "exit", "escalator" also name trail features. A shared junction with a trail that is hiking by name is evidence; editing the word list would unhide road bridges.
+- **Consequences:** `ConnectorRule`, applied when links are imported (35 records). Unconnected ones stay hidden. Known false positive: indoor "Hitchcock Bridge". These records also appear in search.
+
+### D-31 A scattered trail is framed where the user is looking
+- **Reasoning:** one name can cover places 140 miles apart.
+- **Consequences:** nearest place to the junction arrived through, else to the searched place or phone, else the stored box. Long trails still anchor on the junction. Search distances still use one point per record.
+
+### D-32 Segment network is separate from the search catalog (owner approved pilot)
+- **Reasoning:** hikes are built from paths between junctions, including unnamed paths and roads that search should not show.
+- **Consequences:** junctions, segments and name membership built from raw OSM with way and node ids; planned hikes keep their own geometry; unknown access or condition is recorded as unknown.
+
+### D-33 Connection is not permission or condition (owner)
+- **Reasoning:** an old path or forest road can be mapped and connected but closed or unsuitable.
+- **Consequences:** access and condition are separate fields with their source; owner reports are kept apart from OSM tags.
+
+**Owner's actual Three Corner Rock hike (the acceptance case):** Rock Creek Pass parking, south on the Pacific Crest Trail, west on Three Corner Rock - North, then forest road CG1500A to the summit. The older approach on the other side is, as the owner understands it, no longer maintained or open. There is no "Rock Creek Pass Trail".
+
+## Removed or rejected
+Pack-weight calculator (removed by owner). Vector tile packs (not needed yet). Gradle 9.6.0 (broke the build). Listing every search result at once. Stitching preview pieces into one line. Live Overpass and Nominatim trail lookups (D-07).

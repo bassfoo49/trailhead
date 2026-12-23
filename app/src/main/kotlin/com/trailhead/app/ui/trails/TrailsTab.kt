@@ -60,6 +60,7 @@ import com.trailhead.app.ui.map.MapFocus
 import com.trailhead.app.ui.map.MapViewport
 import com.trailhead.core.catalog.MatchMode
 import com.trailhead.core.catalog.SavedTrail
+import com.trailhead.core.catalog.TrailClusters
 import com.trailhead.core.catalog.TrailHit
 import com.trailhead.core.catalog.TrailRecord
 import com.trailhead.core.geo.GeoPoint
@@ -200,7 +201,7 @@ fun TrailsTab(onRouteFollowed: () -> Unit, onShowOnMap: () -> Unit) {
     }
 
     /** Draws the trail's real lines on the Hike map and switches to it. */
-    fun showOnMap(trail: TrailRecord) {
+    fun showOnMap(trail: TrailRecord, focus: GeoPoint?) {
         val requestedAt = SystemClock.elapsedRealtime()
         scope.launch {
             // The lines come from the local catalog; if it has none, the map shows a dot at the trail's search point.
@@ -212,7 +213,8 @@ fun TrailsTab(onRouteFollowed: () -> Unit, onShowOnMap: () -> Unit) {
                     lat = trail.lat,
                     lon = trail.lon,
                     lines = geometry?.parts.orEmpty(),
-                    fit = geometry?.fit,
+                    // A trail used in several places zooms to the one the user is looking at.
+                    fit = geometry?.let { TrailClusters.mapFit(trail, it.parts, it.fit, focus) },
                     requestedAtMs = requestedAt,
                 )
             )
@@ -290,7 +292,7 @@ fun TrailsTab(onRouteFollowed: () -> Unit, onShowOnMap: () -> Unit) {
             includeRoads = includeRoads,
             onBack = { pageStack = pageStack.dropLast(1) },
             onOpenTrail = { trail, anchor -> openTrail(trail, anchor) },
-            onShowOnMap = { showOnMap(it) },
+            onShowOnMap = { showOnMap(it, page.anchor ?: reference?.first) },
         )
         return
     }

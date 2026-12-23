@@ -58,7 +58,9 @@ class TrailContextRealDataTest {
         val records = files[0]!!.reader(Charsets.UTF_8).use { CatalogCsv.parse("wa", it) }.records
         val geometry = files[1]!!.reader(Charsets.UTF_8).use { r -> GeometryCsv.rows(r).toList() }
         val links = files[2]!!.reader(Charsets.UTF_8).use { r -> LinksCsv.rows(r).toList() }
-        return FileSource(records, geometry, links)
+        // As on the phone: bridges and the like that join a hiking trail are shown with the hiking trails.
+        val connectors = ConnectorRule.promoted(records, links)
+        return FileSource(records.map { if (it.uid in connectors) it.copy(hiking = true) else it }, geometry, links)
     }
 
     private fun TrailContext.names(role: ContextRole) = trails.filter { it.role == role }.map { it.trail.name }.sorted()
@@ -68,6 +70,11 @@ class TrailContextRealDataTest {
         return GeoPoint(link.lat, link.lon)
     }
 
+    /**
+     * A check of the map data's connections only. It is not the route the owner walked (Rock Creek Pass, the Pacific
+     * Crest Trail south, Three Corner Rock - North, then road CG1500A to the summit), and it says nothing about whether
+     * any of these paths is open or maintained.
+     */
     @Test
     fun theThreeCornerRockChainShowsAsDirectThenSecondRing() {
         val source = load()
@@ -142,7 +149,7 @@ class TrailContextRealDataTest {
 
         val round = source!!.context("Round Lake Loop")
         assertEquals(listOf("Lacamas Park Trails", "Lake to Lake Trail", "Lilly Fields Trail"), round.names(ContextRole.DIRECT))
-        assertEquals(9, round.count(ContextRole.SECOND_RING))
+        assertEquals(10, round.count(ContextRole.SECOND_RING)) // McEnry Bridge is now among them
         assertEquals(0, round.moreSecondRing)
 
         val dog = source.context("Dog Mountain Trail")
@@ -153,7 +160,7 @@ class TrailContextRealDataTest {
         // name, direct, second ring, nearby (nearby may differ by one where a line just touches the window's edge)
         class Expected(val name: String, val direct: Int, val ring: Int, val nearby: Int)
         for (e in listOf(
-            Expected("Round Lake Loop", 3, 9, 10), Expected("Mailbox Peak Trail", 1, 1, 10), Expected("Lake Serene Trail", 2, 1, 9),
+            Expected("Round Lake Loop", 3, 10, 10), Expected("Mailbox Peak Trail", 1, 1, 10), Expected("Lake Serene Trail", 2, 1, 9),
             Expected("Lacamas Heritage Trail", 1, 0, 0), Expected("Ape Canyon Trail", 2, 0, 10), Expected("Elk Creek Trail", 1, 2, 2),
         )) {
             val view = source.context(e.name)
@@ -161,6 +168,32 @@ class TrailContextRealDataTest {
             assertEquals("${e.name} second ring", e.ring, view.count(ContextRole.SECOND_RING))
             assertTrue("${e.name} nearby was ${view.count(ContextRole.NEARBY)}", view.count(ContextRole.NEARBY) in (e.nearby - 1)..(e.nearby + 1))
         }
+    }
+
+    @Test
+    fun lacamasCreekConnectsThroughMcEnryBridge() {
+        val source = load()
+        assumeTrue("catalog files not found from this working directory", source != null)
+        val view = source!!.context("Lacamas Creek Trail")
+        assertEquals(listOf("McEnry Bridge"), view.names(ContextRole.DIRECT))
+        assertEquals(listOf("Lake to Lake Trail"), view.names(ContextRole.SECOND_RING))
+    }
+
+    @Test
+    fun lakeToLakeOpenedFromLacamasStaysAtLacamas() {
+        val source = load()
+        assumeTrue("catalog files not found from this working directory", source != null)
+        val junction = junctionBetween(source!!, "Lake to Lake Trail", "McEnry Bridge")
+
+        val from = source.context("Lake to Lake Trail", anchor = junction)
+        assertEquals(45.597, ContextWindow.centre(from.window).lat, 0.01)
+        assertTrue("McEnry Bridge" in from.names(ContextRole.DIRECT))
+        assertTrue("Lacamas Park Trails" in from.names(ContextRole.DIRECT))
+
+        // From a phone in Vancouver with no junction, the Vancouver place; with nothing to go on, the stored one as before.
+        val phone = source.context("Lake to Lake Trail", reference = GeoPoint(45.63, -122.66))
+        assertEquals(45.652, ContextWindow.centre(phone.window).lat, 0.01)
+        assertEquals(47.598, ContextWindow.centre(source.context("Lake to Lake Trail").window).lat, 0.01)
     }
 
     @Test

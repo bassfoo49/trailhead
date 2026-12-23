@@ -31,7 +31,8 @@ object FtsSql {
     entities = [TrailEntity::class, RegionEntity::class, GeometryEntity::class, TrailLinkEntity::class],
     // 2: trail_geometry gained the zoom-box columns. 3: it gained cluster columns, and trail_links was added.
     // The database is derived data and is rebuilt from the assets whenever this number changes.
-    version = 3,
+    // 4: no table changes; forces one re-import so that connectors (ConnectorRule) are marked on existing installs.
+    version = 4,
     exportSchema = false,
 )
 abstract class CatalogDatabase : RoomDatabase() {

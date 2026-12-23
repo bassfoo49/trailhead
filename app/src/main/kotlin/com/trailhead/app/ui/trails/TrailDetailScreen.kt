@@ -43,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.trailhead.app.trails.Found
@@ -100,7 +101,8 @@ fun TrailDetailScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Trail") },
+                // The trail's name stays in view while scrolling; a long one is cut with an ellipsis (the page shows it in full).
+                title = { Text(trail.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = {
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
                 },

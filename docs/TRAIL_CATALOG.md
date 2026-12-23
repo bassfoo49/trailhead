@@ -1,3 +1,6 @@
+> **Historical document. Superseded on 2026-12-22.** It describes the first offline-catalog design (v1 files, no trail lines,
+> no links, no detail or context pages). For current facts see `../DATASETS.md`, `../ARCHITECTURE.md` and `../DECISIONS.md`.
+
 # Offline trail catalog
 
 Trail discovery runs entirely against a database on the phone. There is no trail query to any server: the

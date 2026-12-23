@@ -31,7 +31,10 @@ object TrailContextBuilder {
         marginMiles: Double,
         includeRoads: Boolean,
     ): TrailContext? {
-        val ownBox = pageFit ?: ContextWindow.boundsOf(pageParts) ?: return null
+        // A trail used in several places is framed on the one the user came from (the junction), or else the one nearest
+        // the place searched or the phone. With neither, the stored box stands. Long trails are anchored below instead.
+        val local = if (TrailPage.isLong(page)) null else TrailClusters.areaNearest(pageParts, anchor ?: reference)
+        val ownBox = local ?: pageFit ?: ContextWindow.boundsOf(pageParts) ?: return null
         val pageLinks = source.links(page.uid).filter { includeRoads || it.other.hiking }
         val needsAnchor = ContextWindow.needsAnchor(page, ownBox)
         val anchorPoint = if (needsAnchor) anchor ?: ContextAnchor.nearestJunction(pageLinks, reference) else null

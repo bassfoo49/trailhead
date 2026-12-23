@@ -1,0 +1,109 @@
+# Trailhead: Architecture and Design Philosophy
+
+The long-term thinking. Current status is in [PROJECT_STATE.md](PROJECT_STATE.md); individual decisions are in [DECISIONS.md](DECISIONS.md).
+Sections marked **(intent)** describe design direction that is **not built**.
+
+## 1. The product model
+
+| Surface | Question it answers | Tense |
+|---|---|---|
+| **Trails** | What is out there, and what can I do from here? | Possibility |
+| **Hike** | What am I doing, or about to do? | Now |
+| **Logbook** | What have I done? | Past |
+
+Keeping the three apart is the most important structural decision. A screen that mixes them has to answer "is this something I might do, am doing, or did?" for every item. So exploring a trail never changes the current route, and past hikes are never mixed into search results. The one crossing today is deliberate: **Show on map** draws a trail on the Hike map.
+
+## 2. Why a trail is not a hike
+
+A **catalog trail** is *every piece of mapped line that carries one name*. A **hike** is *one person's journey*: a start, an end, a direction, a time, a path actually walked.
+
+| A catalog trail | A hike |
+|---|---|
+| Has no start or end | Starts and ends somewhere, often not at an end of any trail |
+| Its length is a **network length** (all pieces added) | Has a distance walked |
+| May be several unrelated places with one name (512 are) | Is one continuous experience |
+| May be 500 miles long (Pacific Crest Trail) | Uses a few miles of it |
+| May be a few metres of one named connector | Usually strings several trails together |
+| Comes from OpenStreetMap, changes with each export | Is the user's own record and never changes by itself |
+
+Consequences that run through the app: the page says **"Trail network length"**, not hike distance; no distance totals are computed for combinations; lines are drawn as separate pieces; long trails are viewed around a junction; "Add To Hike" means collecting candidates, not producing a path.
+
+The example that shaped the design: Three Corner Rock Trail, Three Corner Rock Trail-North and the Pacific Crest Trail are three records, but to a hiker they are one possible outing, joined at two junctions.
+
+## 3. Catalog versus recorded hikes
+
+Two kinds of data with opposite lifetimes. They are stored separately on purpose.
+
+| | Catalog | Recorded hikes and user data |
+|---|---|---|
+| Nature | Reference data about the world | Personal history |
+| Origin | Exports from OpenStreetMap | The watch, the camera, the user |
+| Storage | Room/SQLite database built from app assets | Files in the app's private storage |
+| On update | **Deleted and rebuilt** | **Never** rebuilt or migrated by a catalog change |
+| Identity | `region:trail_id`, **not stable** | Its own ids |
+| Trust | Incomplete, sometimes wrong | What actually happened |
+
+So anything of the user's that refers to a catalog trail must **copy what it needs** (name, point, version) and re-find the trail later. Saved trails do this. Never store only a catalog id in user data.
+
+**Recorded hikes may become preferred routes (intent).** A hike you have walked is better evidence than any map line: it is continuous, ordered and proven. A future feature can turn a Logbook entry into a route, and prefer it over catalog geometry for the same ground. That is a copy into the route system, not a change to the Logbook entry.
+
+## 4. Discovery, Planning, Execution, Review
+
+| Stage | Where | Exists today | Missing |
+|---|---|---|---|
+| **Discovery** | Trails tab | Offline search, nearby, detail page, context view, saved trails | Trail systems, loop hints, elevation, trailheads, map view |
+| **Planning** | Trails to Hike **(intent)** | GPX import as a route | Add To Hike, route building, distances |
+| **Execution** | Hike tab and watch | Recording, live phone view, breadcrumb, route following (untested), storm alert, SOS | Progress and ETA, off-route alert, safety check-in |
+| **Review** | Logbook | Stats, elevation, map, photos, export, share | Social card, 3D view |
+
+Each stage consumes the previous stage's output: discovery yields **candidates**, planning yields a **route**, execution yields a **recording**, review may feed a route back into planning.
+
+## 5. Watch and phone responsibilities
+
+**The watch is the instrument. The phone is the desk.**
+
+| Watch | Phone |
+|---|---|
+| Starts the hike (only the watch can) | Watches it live; can pause, resume, end |
+| Owns sensors, GPS, the exercise session | Shows maps, profile, pins |
+| Records the track; packages it when finished | Stores the Logbook, photos, exports |
+| Storm alert, SOS, sunset countdown, breadcrumb | Search, discovery, routes, offline map downloads |
+| Must work with no phone | Must work with no network |
+
+Reasons: the watch is on the wrist when it matters, and battery and reliability favour one owner of the sensors. Starting a hike from the phone would need a remote-start protocol and was never requested.
+
+**Sync:** live telemetry (about every 3 s) goes by `MessageClient`, because only the latest reading matters. Waypoints, the finished hike and routes go by `DataClient`, which survives disconnections. A final "ended" message is sent before the watch service stops. The phone shows a lost-contact banner after 15 s of silence. Message paths and keys live in `DataLayerContract` in `:core`; changing them breaks mixed watch and phone builds.
+
+## 6. Route sources (intent, except GPX)
+
+A **route** is an ordered line the user intends to follow. Where it came from should not matter to the Hike tab or the watch.
+
+```
+ GPX file (built) ──────────────┐
+ Recorded hike from Logbook ────┤
+ Junction chain from catalog ───┼──>  SavedRoute (ordered points + stats)  -->  Hike tab  -->  watch breadcrumb
+ Hand-drawn or trailhead-based ─┘
+```
+
+Rules for whoever builds it:
+1. Every source produces the existing `SavedRoute` shape and records **which source** made it.
+2. A catalog trail's preview lines are **not** a route: they are unordered pieces. Building a route from the catalog needs a noded network computed from the **unsimplified** lines.
+3. Prefer evidence in this order when sources overlap: the user's own recording, an explicit GPX, then catalog geometry.
+4. Route limits today: 5,000 points stored, 500 sent to the watch.
+
+## 7. Code architecture
+
+- **`:core` holds the logic** as plain Kotlin with JVM tests: it is the only code that can be reasoned about without a device, and Claude cannot run Android.
+- **A model sits between data and drawing.** Example: `TrailContextSource` (three questions about the catalog) feeds `TrailContextBuilder` (pure), which yields a `TrailContext` that any renderer can draw. The flat canvas today, a map later, and Add To Hike selection all reuse it.
+- **The catalog database is derived.** Schema changes bump the version and rebuild from assets (version 4 now). No migrations.
+- **Optional data fails softly.** A problem loading lines or links must never take search away.
+- **Maps:** MapLibre with USGS raster tiles; offline packs; a local style server on `127.0.0.1:28463` (the offline downloader cannot read bundled styles).
+- **Network use, complete list:** USGS tiles, Nominatim (coordinates for a typed place only), Open-Meteo (elevations for imported routes). Nothing else, and **no trail query ever**.
+
+## 8. Principles
+
+1. **Offline first.** If it cannot work at a trailhead with no signal, it needs a reason.
+2. **Say what the data does not know.** "Network length", "no mapped junction", "outside this view".
+3. **Show, do not invent.** No stitched lines, no inferred connections, no estimated hike distances.
+4. **Keep the user's place.** Exploration should not throw away what they were looking at.
+5. **Small verified steps.** Data, then logic with tests, then screen.

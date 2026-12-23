@@ -11,6 +11,8 @@ import com.trailhead.app.catalog.db.TrailLinkEntity
 import com.trailhead.core.catalog.CatalogCsv
 import com.trailhead.core.catalog.CatalogVersion
 import com.trailhead.core.catalog.GeometryCsv
+import com.trailhead.core.catalog.ConnectorRule
+import com.trailhead.core.catalog.LinkRow
 import com.trailhead.core.catalog.LinksCsv
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -159,8 +161,10 @@ object CatalogImporter {
             if (region.linksVersion == source.version) continue
 
             val rows = ArrayList<TrailLinkEntity>()
+            val meetings = ArrayList<LinkRow>()
             context.assets.open(source.path).bufferedReader(Charsets.UTF_8).use { reader ->
                 for (row in LinksCsv.rows(reader)) {
+                    meetings += row
                     val a = "${source.region}:${row.trailA}"
                     val b = "${source.region}:${row.trailB}"
                     rows += TrailLinkEntity(uid = a, otherUid = b, kind = row.kind, lat = row.lat, lon = row.lon, shared = row.shared)
@@ -168,6 +172,12 @@ object CatalogImporter {
                 }
             }
             Log.i(TAG, "${source.path}: ${rows.size / 2} places where trails meet")
+            // Bridges, stairs and the like that join a hiking trail are part of it (see ConnectorRule). Done before the
+            // version is recorded, so an interrupted import does it again.
+            val records = dao.trailsOfRegion(source.region).map { it.toRecord() }
+            val connectors = ConnectorRule.promoted(records, meetings)
+            connectors.toList().chunked(500).forEach { dao.markHiking(it) }
+            Log.i(TAG, "${connectors.size} connectors shown with the hiking trails")
             dao.replaceLinks(source.region, rows, region.copy(linksVersion = source.version))
         }
     }

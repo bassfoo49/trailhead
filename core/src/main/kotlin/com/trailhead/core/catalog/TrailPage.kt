@@ -40,7 +40,7 @@ object TrailPage {
             notes += if (isLong(trail)) {
                 "Its mapped pieces form $places separate stretches, with gaps of up to $spread between them, so it is not one continuous line."
             } else {
-                "This name is used in $places separate places, up to $spread apart. The sketch and the map zoom show the place nearest the search point."
+                "This name is used in $places separate places, up to $spread apart. The view and the map show the area you came from, or else the one nearest you, when that is known."
             }
         }
         if (connectionCount == 0) {

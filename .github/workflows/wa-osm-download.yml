@@ -1,0 +1,47 @@
+name: Washington OSM download and validation
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      LATEST_URL: https://download.geofabrik.de/north-america/us/washington-latest.osm.pbf
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install -r tools/osm_pipeline/requirements.txt
+
+      - name: Download PBF and checksum
+        run: |
+          mkdir -p data
+          # Record the URL after redirects so the checksum matches the same snapshot.
+          url=$(curl -fSL --retry 3 -o data/washington.osm.pbf -w '%{url_effective}' "$LATEST_URL")
+          echo "SOURCE_URL=$url" >> "$GITHUB_ENV"
+          curl -fSL --retry 3 -o data/washington.osm.pbf.md5 "$url.md5"
+
+      - name: Validate
+        if: ${{ !cancelled() }}
+        run: |
+          python tools/osm_pipeline/validate_pbf.py data/washington.osm.pbf \
+            --source-url "${SOURCE_URL:-$LATEST_URL}" \
+            --md5-file data/washington.osm.pbf.md5 \
+            --out-dir report
+
+      - name: Upload report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: wa-osm-validation
+          path: report/
+          if-no-files-found: error

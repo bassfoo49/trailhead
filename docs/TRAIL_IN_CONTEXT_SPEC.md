@@ -1,6 +1,6 @@
 # Trail In Context: design specification (V1, flat drawing)
 
-Status: **approved; numbers corrected after the reference builder was written (see section 5b).** Written after the Trail Detail Page was tested on a phone. Product model: **Trails = discovery, Hike = current or planned route, Logbook = completed hikes.** This spec keeps that separation.
+Status: **approved and implemented** (delivery `trail-context`; awaiting phone verification). Numbers were corrected after the reference builder was written (see section 5b). Written after the Trail Detail Page was tested on a phone. Product model: **Trails = discovery, Hike = current or planned route, Logbook = completed hikes.** This spec keeps that separation.
 
 ## 1. Why this milestone
 

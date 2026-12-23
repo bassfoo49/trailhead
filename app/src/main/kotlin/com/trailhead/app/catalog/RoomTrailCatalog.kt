@@ -155,13 +155,14 @@ class RoomTrailCatalog(private val dao: TrailDao) : TrailCatalog {
 
     private fun hikingFlag(includeRoads: Boolean) = if (includeRoads) 0 else 1
 
-    private fun TrailEntity.toRecord() = TrailRecord(
-        uid = uid, region = region, trailId = trailId, name = name, searchName = searchName, lengthMiles = lengthMiles,
-        lat = lat, lon = lon, fclass = fclass, hiking = hiking, ref = ref, osmId = osmId,
-    )
-
     private companion object {
         const val TAG = "TrailCatalog"
         const val CANDIDATES = 300
     }
 }
+
+/** A database row as the plain record the shared logic works with. */
+internal fun TrailEntity.toRecord() = TrailRecord(
+    uid = uid, region = region, trailId = trailId, name = name, searchName = searchName, lengthMiles = lengthMiles,
+    lat = lat, lon = lon, fclass = fclass, hiking = hiking, ref = ref, osmId = osmId,
+)

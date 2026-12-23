@@ -230,4 +230,37 @@ class TrailContextBuilderTest {
         assertEquals("1 mile", ContextWindow.marginLabel(1.0))
         assertEquals("4 miles", ContextWindow.marginLabel(4.0))
     }
+
+    // A trail used in two places far apart; the stored box is the far one, as happens with Lake to Lake Trail.
+    private val twoPlaces = pageLines + line(47.0 to -120.0, 47.0 to -119.98)
+    private val farBox = ContextWindow.boundsOf(line(47.0 to -120.0, 47.0 to -119.98))
+
+    private fun scattered(anchor: GeoPoint? = null, reference: GeoPoint? = null, miles: Double = 2.0) = runNow {
+        TrailContextBuilder.build(source, fakeTrail("1", "Page Trail", miles = miles), twoPlaces, farBox, anchor, reference, 1.0, false)
+    }!!
+
+    @Test
+    fun aScatteredTrailIsFramedWhereItWasReachedFrom() {
+        val context = scattered(anchor = GeoPoint(45.0, -121.99))
+        assertEquals(45.0, ContextWindow.centre(context.window).lat, 0.01)
+        assertEquals(listOf("Direct Trail"), names(context, ContextRole.DIRECT))
+        assertFalse(context.anchored) // framed on the local pieces, not treated as a long trail
+    }
+
+    @Test
+    fun withoutAJunctionThePlaceSearchedChoosesTheArea() {
+        assertEquals(45.0, ContextWindow.centre(scattered(reference = GeoPoint(45.3, -122.0)).window).lat, 0.01)
+    }
+
+    @Test
+    fun withNoContextAScatteredTrailKeepsItsStoredArea() {
+        assertEquals(47.0, ContextWindow.centre(scattered().window).lat, 0.01)
+    }
+
+    @Test
+    fun aLongScatteredTrailStillAnchorsOnTheJunctionItself() {
+        val context = scattered(anchor = GeoPoint(45.0, -121.99), miles = 90.0)
+        assertTrue(context.anchored)
+        assertEquals(-121.99, ContextWindow.centre(context.window).lon, 1e-9)
+    }
 }

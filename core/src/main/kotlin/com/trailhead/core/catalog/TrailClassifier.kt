@@ -35,6 +35,17 @@ object TrailClassifier {
     /** A name with no real content ("'", "-"), which is not worth keeping. */
     fun isJunk(name: String): Boolean = name.count { it.isLetterOrDigit() } < 2
 
+    /**
+     * True when the only reason to hide this name is a word that usually means a city structure (bridge, stairs, ramp,
+     * exit and so on). Such a record may really be part of a trail; see [ConnectorRule].
+     */
+    fun hiddenOnlyByUrbanWord(name: String, fclass: String): Boolean {
+        val n = name.trim()
+        if (!URBAN.containsMatchIn(n) || isHiking(n, fclass)) return false
+        if (isJunk(n) || ROAD_START.containsMatchIn(n)) return false
+        return !ROAD_END.containsMatchIn(n) && !ROAD_CODE.matches(n)
+    }
+
     fun isHiking(name: String, fclass: String): Boolean {
         val n = name.trim()
         return when {

@@ -115,6 +115,12 @@ abstract class TrailDao {
     @Query("SELECT * FROM trails WHERE uid IN (:uids)")
     abstract suspend fun trailsByUid(uids: List<String>): List<TrailEntity>
 
+    @Query("SELECT * FROM trails WHERE uid LIKE :regionPrefix || ':%'")
+    abstract suspend fun trailsOfRegion(regionPrefix: String): List<TrailEntity>
+
+    @Query("UPDATE trails SET hiking = 1 WHERE uid IN (:uids)")
+    abstract suspend fun markHiking(uids: List<String>)
+
     @Query("SELECT * FROM trails WHERE uid = :uid")
     abstract suspend fun trailByUid(uid: String): TrailEntity?
 
