@@ -1,0 +1,59 @@
+name: Washington geographic validation
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "Run ID of the successful 'Washington OSM download and validation' run"
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  geographic:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      EXPECTED_SHA256: 073f0222cbda14c8724f8fa7316b1138251e322a7fde0a3ed3d5b024387f29ef
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Synthetic tests
+        run: |
+          pip install pytest
+          python -m pytest -q tools/osm_pipeline/tests/test_geographic_validation.py
+
+      - name: Download network from the earlier run
+        uses: actions/download-artifact@v8
+        with:
+          name: wa-trail-network
+          path: network
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Validate geography (read-only, verifies SHA-256)
+        run: |
+          python tools/osm_pipeline/geographic/validate_geography.py \
+            network/wa-trail-network.sqlite \
+            --expected-sha256 "$EXPECTED_SHA256" \
+            --out-dir geo-report
+
+      - name: Summarize
+        if: ${{ !cancelled() }}
+        run: head -c 900000 geo-report/geographic_validation.md >> "$GITHUB_STEP_SUMMARY" || true
+
+      - name: Upload reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: wa-geographic-validation
+          path: geo-report/
+          if-no-files-found: warn
+          retention-days: 30

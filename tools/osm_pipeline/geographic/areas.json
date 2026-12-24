@@ -1,0 +1,74 @@
+{
+  "notes": "bbox = [south, west, north, east]. Boxes and points are approximate search seeds, not verified geography. Name patterns are case-insensitive regexes on name or ref.",
+  "areas": [
+    {
+      "id": "lacamas",
+      "title": "Lacamas Creek / Round Lake",
+      "bbox": [45.580, -122.428, 45.625, -122.372],
+      "groups": {
+        "lacamas_creek": "lacamas creek",
+        "mcenry_bridge": "mc ?enry",
+        "lake_to_lake": "lake[ -](to|2)[ -]lake",
+        "lacamas_park": "lacamas park",
+        "round_lake": "round lake"
+      },
+      "routes": [
+        {
+          "id": "south_to_round_lake",
+          "waypoints": [
+            [{"group": "lacamas_creek", "extreme": "south"}, {"point": [45.5894, -122.3920]}],
+            [{"group": "round_lake"}, {"point": [45.6065, -122.4060], "max_snap_m": 400}]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "three_corner_rock",
+      "title": "Rock Creek Pass / Three Corner Rock",
+      "bbox": [45.712, -122.075, 45.765, -121.990],
+      "groups": {
+        "pct": "pacific crest",
+        "tcr_north": "three corner rock",
+        "cg1500a": "(^|;)\\s*CG[ -]?1500[ -]?A\\b",
+        "cg2090": "(^|;)\\s*CG[ -]?2090\\b",
+        "cg2000": "(^|;)\\s*CG[ -]?2000\\b"
+      },
+      "pairs": [["pct", "cg2090"], ["pct", "tcr_north"], ["tcr_north", "cg1500a"]],
+      "points": {"summit": [45.732338, -122.048974]},
+      "routes": [
+        {
+          "id": "hiked_route",
+          "only_groups": ["pct", "tcr_north", "cg1500a"],
+          "waypoints": [
+            [{"junction": ["pct", "cg2090"]}],
+            [{"junction": ["pct", "tcr_north"]}],
+            [{"junction": ["tcr_north", "cg1500a"]}],
+            [{"point": [45.732338, -122.048974], "max_snap_m": 200}]
+          ]
+        },
+        {
+          "id": "any_path_to_summit",
+          "waypoints": [
+            [{"junction": ["pct", "cg2090"]}],
+            [{"point": [45.732338, -122.048974], "max_snap_m": 200}]
+          ]
+        }
+      ]
+    },
+    {"id": "dog_mountain", "title": "Dog Mountain", "bbox": [45.690, -121.735, 45.735, -121.685],
+     "groups": {"dog_mountain": "dog mountain", "augspurger": "augspurger"}},
+    {"id": "lake_serene", "title": "Lake Serene", "bbox": [47.765, -121.600, 47.815, -121.545],
+     "groups": {"lake_serene": "lake serene", "bridal_veil": "bridal veil"}}
+  ],
+  "statewide_names": {"pct": "pacific crest", "lake_trail": "^lake trail$", "loop_trail": "^loop trail$",
+                      "ridge_trail": "^ridge trail$", "lacamas": "lacamas", "round_lake": "round lake"},
+  "way_tag_search": {"CG1500A": "%CG%1500%"},
+  "external_notes": [
+    {"area": "lacamas", "checked": "2026-12-23", "url": "https://clark.wa.gov/public-works/lacamas-regional-park",
+     "note": "Clark County reports a trail bridge removed in August 2026 and not to be used until reopened (expected January). The page does not say which bridge. Mapped connectivity across it may not be usable."},
+    {"area": "three_corner_rock", "checked": "2026-12-23", "url": "https://dnr.wa.gov/Yacolt",
+     "note": "DNR lists the Three Corner Rock Trailhead in Yacolt Burn State Forest (western approach) as temporarily closed for forest management. This is not the Rock Creek Pass start."},
+    {"area": "three_corner_rock", "checked": "2026-12-23", "url": "https://www.wta.org/go-hiking/hikes/three-corner-rock",
+     "note": "Published coordinates for the PCT road crossing disagree by several km, so the start is taken from the PCT / CG2090 shared node, not from a point."}
+  ]
+}
