@@ -144,5 +144,36 @@ Architectural memory. Each entry: **Decision / Reasoning / Consequences**. "Owne
 
 **Owner's actual Three Corner Rock hike (the acceptance case):** Rock Creek Pass parking, south on the Pacific Crest Trail, west on Three Corner Rock - North, then forest road CG1500A to the summit. The older approach on the other side is, as the owner understands it, no longer maintained or open. There is no "Rock Creek Pass Trail".
 
+## Added 2026-12-24 (statewide network)
+
+Recorded from the owner's 2026-12-24 brief. **Status** says what exists. Related earlier entries: D-02 (catalog trails separate from planned hikes), D-32 (segment network, own geometry), D-33 (access and condition).
+
+### D-34 Routing uses individual OSM path segments; a planned route keeps its own geometry and travel direction (owner)
+- **Reasoning:** hikes are chosen path by path; segment ids are not stable across OSM edits.
+- **Consequences:** a saved route never depends on segment or way ids alone. **Status:** segments exist (2A); no route builder.
+
+### D-35 Shared OSM nodes establish connectivity (owner)
+- **Reasoning:** as D-15, applied to the network. Crossings and near misses are not connections.
+- **Consequences:** a way is split where it is shared; gaps stay gaps. **Status:** implemented in 2A and 2C.
+
+### D-36 Supplemental connectors stay separate from the primary network (owner)
+- **Reasoning:** the extraction rules and database stay reproducible; each addition stays visible and reversible.
+- **Consequences:** separate connector database, combined in memory. **Status:** one connector (2C).
+
+### D-37 No automatic statewide inclusion of excluded parking aisles or roads (owner)
+- **Reasoning:** connection is not permission (D-33).
+- **Consequences:** each connector is chosen and checked individually.
+
+### D-38 A user may explicitly override a connectivity warning to add a disconnected segment (owner)
+- **Consequences:** warn, offer "Add Anyway", never invent a path. **Status:** approved design only; not authorized to build.
+
+### D-39 Disconnected route geometry stays visibly separate (owner)
+- **Consequences:** no line is drawn or measured across a gap, on phone or watch. **Status:** not built.
+
+### D-40 Automatic connector creation and OSM correction are deferred (owner)
+- **Status:** not built.
+
+Access restrictions and uncertainty are preserved (D-33; implemented as `access_status` in 2A). Recorded GPX tracks may eventually be reused as routes (extends D-04; not built).
+
 ## Removed or rejected
 Pack-weight calculator (removed by owner). Vector tile packs (not needed yet). Gradle 9.6.0 (broke the build). Listing every search result at once. Stitching preview pieces into one line. Live Overpass and Nominatim trail lookups (D-07).

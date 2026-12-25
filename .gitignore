@@ -6,3 +6,15 @@ daemon/
 .idea/
 local.properties
 kotlin-profile/
+# Python environments and caches
+.venv/
+__pycache__/
+.pytest_cache/
+*.pyc
+
+# Generated OSM connector outputs
+tools/osm_pipeline/connectors/out/
+
+# Large OSM datasets and generated databases
+*.osm.pbf
+*.sqlite

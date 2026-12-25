@@ -19,7 +19,11 @@ In this order:
 | Source code and these documents | Git repository | Rebuild from all zips (section 4B) |
 | `wa_trails_catalog_v2_2.csv` | **Owner only, not in the repo** | Cannot regenerate data; the shipped assets still work |
 | `wa_trails_catalog_v2_2_geometry.gpkg` | **Owner only, not in the repo** | Same |
-| `watrailsraw_v2.gpkg` (raw segments) | Owner only | Needed for any routing work |
+| `watrailsraw_v2.gpkg` (raw segments) | Owner only | Not used by the 2A network; keep as history |
+| Pipeline code, `stevens_pass.json`, workflows | Git, `tools/osm_pipeline/`, `.github/workflows/` (verify) | Restore from milestone zips |
+| `washington-261222.osm.pbf` | Not in Git; location not recorded | May be unobtainable from Geofabrik |
+| `wa-trail-network.sqlite` | Actions artifact (14 days); local copy unconfirmed | Rebuild from the same PBF |
+| Milestone reports | Actions artifacts / local `out/`; **not in this kit** | Rerun from the PBF and database |
 | Benchmark workbook, QGIS project and export steps | Owner only | Catalog cannot be reproduced the same way |
 | Shipped assets (3 CSVs) | Repo, `app/src/main/assets/catalog/` | Regenerate from the two exports |
 | Signing key / keystore | Owner's machine | Watch and phone must be signed alike to sync |
@@ -36,7 +40,7 @@ Ask the owner for:
 
 A starter message the owner can paste:
 
-> Read PROJECT_STATE.md, then ARCHITECTURE.md, DECISIONS.md, DATASETS.md, ROADMAP.md and RECOVERY.md. Verify the repository against RECOVERY.md section 5 before changing anything, and tell me what you cannot verify.
+> Read PROJECT_STATE.md, then ARCHITECTURE.md, DECISIONS.md, DATASETS.md, ROADMAP.md, RECOVERY.md and NETWORK_MILESTONES.md. Verify the repository against RECOVERY.md section 5 before changing anything, and tell me what you cannot verify.
 
 Claude should then check files, not trust the documents blindly, and **not** start feature work until the owner asks.
 
@@ -79,6 +83,8 @@ for v in v1 v2 v2.1; do rm -f app/src/main/assets/catalog/wa-hiking-catalog-$v.c
 <!-- rebuild:end -->
 
 This gives Claude's version of the code, **without** any local fixes the owner made. Compare with whatever the owner still has.
+
+This script covers the Android app only, up to `step1-fixes`. It does not replay the OSM pipeline zips (`trailhead-milestone-2a.zip` is named in NETWORK.md; the 2B and 2C zip names are not recorded). Use Git for `tools/osm_pipeline/`.
 
 ### 4C. Regenerate the data
 Command in DATASETS.md section 3. On 2026-12-22 it reproduced all three shipped files byte for byte in about 11 s.
@@ -129,3 +135,50 @@ The sandbox has been wiped twice during this project. The second time was in the
 - If `git add .` fails with "Permission denied" under `caches/`, Gradle's user home is inside the project: run `.\gradlew --stop`, ignore `caches/ daemon/ wrapper/ native/ notifications/ jdks/ .tmp/ kotlin-profile/`, and move the Gradle home back to its default.
 - Kotlin block comments nest: never write `/*` inside one.
 - `docs/TRAIL_CATALOG.md` is historical; do not treat it as current.
+
+## 9. The OSM network pipeline
+
+The repository is `bassfoo49/trailhead` (private). Commands run from its root unless noted. They are copied from the pipeline documents and were **not rerun** for this update.
+
+**Expiring artifacts.** `wa-trail-network` (database) is kept 14 days from the 2A run; retention of the report artifacts is not recorded. The snapshot is dated 2026-12-22, so expiry is no earlier than about 2027-01-05. The exact run date is not recorded. Download now:
+
+```
+gh run list
+gh run download RUN_ID -n wa-trail-network -D network
+gh run download RUN_ID -n wa-osm-validation -D network-reports
+```
+
+**Verify checksums** (PowerShell; compare with DATASETS.md sections 10 and 11):
+
+```
+Get-FileHash network\wa-trail-network.sqlite -Algorithm SHA256
+Get-FileHash washington-261222.osm.pbf -Algorithm SHA256
+```
+
+**Rebuild the network.** GitHub > Actions > "Washington OSM download and validation" > Run workflow (default `snapshot_url` checks the PBF hash). Locally: `pip install -r tools/osm_pipeline/requirements-dev.txt`, `python -m pytest tools/osm_pipeline/tests`, then `validate_pbf.py` and `build_network.py` with the arguments in the workflow file (not copied here), then `validate_network.py FILE.sqlite`.
+
+A rebuild can have the same content but a different file hash if SQLite or library versions differ. The 2B and 2C commands refer to the old hash, so record a new one and check content before replacing it.
+
+**Geographic validation** (Python 3.10+, no packages): Actions > "Washington geographic validation" with the 2A run ID, or:
+
+```
+python tools/osm_pipeline/geographic/validate_geography.py network/wa-trail-network.sqlite --expected-sha256 073f0222cbda14c8724f8fa7316b1138251e322a7fde0a3ed3d5b024387f29ef
+```
+
+Exit 0: report written. 1: hash mismatch or database changed. 2: schema mismatch.
+
+**Stevens Pass connector** (from the experiment folder, which holds its README; packages from `../requirements-dev.txt`; folder name not recorded):
+
+```
+python build_connector.py --pbf <washington-261222.osm.pbf> --db <wa-trail-network.sqlite>
+python overlay.py --db <wa-trail-network.sqlite>
+$env:TRAILHEAD_DB="<wa-trail-network.sqlite>"
+$env:TRAILHEAD_CONNECTOR="out\connector.sqlite"
+python -m pytest test_connector.py -v
+```
+
+Expect 6 passing tests [reported]. Hash the database before and after: it must not change.
+
+**Keep out of Git:** `data/`, `out/`, `report/`, `geo-report/`, `network/`, `network-reports/`, `*.pbf`, `*.sqlite`. Check that `.gitignore` covers them. Small finished reports are worth copying to `docs/reports/`.
+
+Note: section 2 suggests `data/source/` for the catalog exports, but `data/` is not to be committed for the pipeline. Unresolved: confirm the ignore rule, or keep those exports elsewhere.

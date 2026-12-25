@@ -1,6 +1,7 @@
 # Trailhead: Datasets
 
 Every dataset the project has, had, or expects. Figures were checked on 2026-12-22 unless noted.
+Sections 10 and 11 (added 2026-12-24) are from the pipeline documents and were not checked against the files.
 
 > ## Trail ids are NOT stable across exports
 > `trail_id` is a row number that QGIS assigns on each export. The same trail gets a different id next time, and an old id may then belong to a **different** trail. None of v2.2's ids match v2.1's.
@@ -143,5 +144,25 @@ Retired CSVs are not shipped. `remove-old-catalogs.ps1` deletes stale copies.
 
 ## 9. Raw data needed for the segment pilot (requested 2026-12-23)
 
+**Superseded 2026-12-24:** milestone 2A extracted the whole state from a Geofabrik PBF (section 10), so this request is closed. `watrailsraw_v2.gpkg` was not the source and is no longer required for the network. The text below is kept for history.
+
 `watrailsraw_v2.gpkg` has not been seen. Either provide it for inspection, or export raw OSM XML (`.osm`), which keeps way and node ids. Keep the raw extracts in `data/source/`. Areas (south, west, north, east): Lacamas 45.585,-122.440,45.640,-122.370; Three Corner Rock 45.690,-122.110,45.800,-121.980.
 
+## 10. Washington source PBF
+
+| Item | Value |
+|---|---|
+| Source | Geofabrik Washington extract of OpenStreetMap, ODbL 1.0 |
+| File | `washington-261222.osm.pbf` (snapshot 2026-12-22) |
+| SHA-256 | `04238fae2ba9beead035d8aa8d83da3a37d795abcc66208886cfaf92ecaebb71` (from `stevens_pass.json`) |
+| Stored | Not in Git. Where the owner's copy is: **not recorded** |
+| Replacement | Geofabrik may drop dated files. `latest` is a different dataset with different results |
+
+## 11. Network databases (generated; never commit)
+
+| File | Content | Checksum and location |
+|---|---|---|
+| `wa-trail-network.sqlite` | Statewide network, schema version 1 (tables: `meta`, `way`, `node`, `segment`, `issue`, `connector_candidate`; see NETWORK.md). About 607 MB | SHA-256 `073f0222cbda14c8724f8fa7316b1138251e322a7fde0a3ed3d5b024387f29ef`. GitHub artifact `wa-trail-network` (14 days); local copy **not confirmed** |
+| `out/connector.sqlite` | Way 1030598406 only, split at node 9499973902 | Built by `build_connector.py`; checksum not recorded |
+
+Segment ids are stable only for the same input and pipeline, never across OSM edits.

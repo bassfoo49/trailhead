@@ -91,6 +91,18 @@ Rules for whoever builds it:
 3. Prefer evidence in this order when sources overlap: the user's own recording, an explicit GPX, then catalog geometry.
 4. Route limits today: 5,000 points stored, 500 sent to the watch.
 
+### 6.1 The segment network (built offline in Python; not in the app)
+
+```
+ Geofabrik PBF --> extraction rules --> wa-trail-network.sqlite --+
+                                                                  +--> combined in memory
+ chosen excluded way(s) --> connector.sqlite (separate layer) ----+
+```
+
+This is separate from the search catalog and the app's Room database (D-32, D-36). It replaces "a noded network computed from the unsimplified lines" in rule 2 above as the source for catalog-independent routing. See [NETWORK.md](NETWORK.md) and [NETWORK_MILESTONES.md](NETWORK_MILESTONES.md).
+
+**Open design question (intent):** section 6 describes `SavedRoute` as one ordered point list. D-39 requires disconnected parts to stay separate, so the format, the phone drawing, distances and the 500-point watch transfer need a way to mark breaks. Check the code before designing this.
+
 ## 7. Code architecture
 
 - **`:core` holds the logic** as plain Kotlin with JVM tests: it is the only code that can be reasoned about without a device, and Claude cannot run Android.

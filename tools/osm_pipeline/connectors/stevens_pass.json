@@ -1,0 +1,12 @@
+{
+  "name": "stevens-pass-pct",
+  "purpose": "Milestone 2C proof of concept. Not a verified pedestrian route.",
+  "pbf_sha256": "04238fae2ba9beead035d8aa8d83da3a37d795abcc66208886cfaf92ecaebb71",
+  "database_sha256": "073f0222cbda14c8724f8fa7316b1138251e322a7fde0a3ed3d5b024387f29ef",
+  "connector_ways": [1030598406],
+  "expected_split_nodes": [9499973902],
+  "start_node": 1013210510,
+  "end_node": 1021896244,
+  "bridge_way": 167552492,
+  "expected_components": [29464754, 36769500]
+}

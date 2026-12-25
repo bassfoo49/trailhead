@@ -1,6 +1,8 @@
 # Milestone 2B: geographic validation
 
 ## Status
+**Update 2026-12-24:** the owner reports milestone 2B as a conditional pass (NETWORK_MILESTONES.md). The run report is not yet in the repository. The paragraph below describes the tool when it was delivered.
+
 The reader was checked against `network.py` (schema version 1), and the tests build their databases
 with that code. All test data is synthetic; it has **not** been run against the real database.
 
