@@ -79,17 +79,28 @@ observation). Admit one only when that evidence shows it is usable, normally by 
 OSM data. Being in OSM, or being able to close a gap, is not evidence that a way is walkable
 or permitted.
 
-## Open check for Milestone 2B
+## Milestone 2B: CG1500A verification
 
-Road `CG1500A` (Three Corner Rock hike): its actual OSM tags have not been inspected.
-It is retained if it is a track, a non-minor service road, an unclassified road with unpaved,
-`tracktype`, or positive `foot` evidence, or numbered as described above in `name` or `ref`.
-It is still excluded if, for example, it is tertiary or paved without the other evidence the
-table requires, or carries the number only in another tag. Look for it with:
+The recovered Milestone 2B geographic validation report identifies
+CG1500A near Three Corner Rock as OSM way `518437052`.
 
-    SELECT way_id, include_rule, tags FROM way WHERE tags LIKE '%CG%1500%';
+Recorded OSM tags:
 
-No result means it was excluded or is named differently; check the way in OpenStreetMap.
+- `highway=track`
+- `ref=CG1500A`
+- `tracktype=grade5`
+
+The way was retained in the statewide network under inclusion rule
+`core:track`.
+
+The report does not identify an explicit pedestrian access tag.
+Therefore, hiking permission remains unknown.
+
+This resolves the earlier question about whether CG1500A was retained
+by the extraction pipeline. It does not establish that the road is
+currently open, maintained, safe, or legally accessible.
+
+Source: Source: [Milestone 2B geographic validation](../../docs/reports/milestone-2b-geographic-validation.md).
 
 ## Topology
 

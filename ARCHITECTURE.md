@@ -99,7 +99,7 @@ Rules for whoever builds it:
  chosen excluded way(s) --> connector.sqlite (separate layer) ----+
 ```
 
-This is separate from the search catalog and the app's Room database (D-32, D-36). It replaces "a noded network computed from the unsimplified lines" in rule 2 above as the source for catalog-independent routing. See [NETWORK.md](NETWORK.md) and [NETWORK_MILESTONES.md](NETWORK_MILESTONES.md).
+This is separate from the search catalog and the app's Room database (D-32, D-36). It replaces "a noded network computed from the unsimplified lines" in rule 2 above as the source for catalog-independent routing. See [NETWORK.md](tools/osm_pipeline/NETWORK.md) and [NETWORK_MILESTONES.md](NETWORK_MILESTONES.md).
 
 **Open design question (intent):** section 6 describes `SavedRoute` as one ordered point list. D-39 requires disconnected parts to stay separate, so the format, the phone drawing, distances and the 500-point watch transfer need a way to mark breaks. Check the code before designing this.
 

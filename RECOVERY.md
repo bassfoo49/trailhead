@@ -21,9 +21,9 @@ In this order:
 | `wa_trails_catalog_v2_2_geometry.gpkg` | **Owner only, not in the repo** | Same |
 | `watrailsraw_v2.gpkg` (raw segments) | Owner only | Not used by the 2A network; keep as history |
 | Pipeline code, `stevens_pass.json`, workflows | Git, `tools/osm_pipeline/`, `.github/workflows/` (verify) | Restore from milestone zips |
-| `washington-261222.osm.pbf` | Not in Git; location not recorded | May be unobtainable from Geofabrik |
-| `wa-trail-network.sqlite` | Actions artifact (14 days); local copy unconfirmed | Rebuild from the same PBF |
-| Milestone reports | Actions artifacts / local `out/`; **not in this kit** | Rerun from the PBF and database |
+| `washington-261222.osm.pbf` | Local: `C:\Users\xbr3w\Desktop\app\washington-261222.osm.pbf`. Independent backup confirmed by owner; backup location and copied-file hash not recorded here. SHA-256: `04238fae2ba9beead035d8aa8d83da3a37d795abcc66208886cfaf92ecaebb71`. Not stored in Git. | Restore from the verified backup or reacquire the exact source snapshot if available. |
+| `wa-trail-network.sqlite` | Local: `C:\Users\xbr3w\Desktop\app\wa-trail-network.sqlite`. SHA-256: `073f0222cbda14c8724f8fa7316b1138251e322a7fde0a3ed3d5b024387f29ef`. Not stored in Git; independent backup not confirmed. | Restore from backup if available, otherwise rebuild from the matching PBF and pipeline version. |
+| Milestone reports | Milestone 1 and 2B recovered in `docs/reports/` (pending commit); Milestone 2C technical report already committed in `docs/reports/milestone-2c-stevens-pass.md`. Original Milestone 2A execution report not recovered. | Preserve recovered reports in Git; reruns create new evidence rather than replacing original execution records. |
 | Benchmark workbook, QGIS project and export steps | Owner only | Catalog cannot be reproduced the same way |
 | Shipped assets (3 CSVs) | Repo, `app/src/main/assets/catalog/` | Regenerate from the two exports |
 | Signing key / keystore | Owner's machine | Watch and phone must be signed alike to sync |

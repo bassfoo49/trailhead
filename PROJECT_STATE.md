@@ -35,10 +35,10 @@ The direction in one line: move from **trail discovery** (one record) toward **h
 
 | Milestone | Status | Evidence |
 |---|---|---|
-| 1: OSM download and validation | Complete | [reported] |
-| 2A: statewide network extraction | Complete | [reported] |
-| 2B: geographic validation | **Conditional pass**: good for local exploration, long-distance connectivity incomplete, no statewide rebuild justified | [reported]; whether to close 2B is undecided |
-| 2C: Stevens Pass connector | Technical proof of concept passed (6 tests) | [reported]; one hand-picked connector, **not** verified for pedestrian use |
+| 1: OSM download and validation | Complete (PASS) | `docs/reports/milestone-1-pbf-validation.*` |
+| 2A: statewide network extraction | Complete | [reported]; original report not recovered |
+| 2B: geographic validation | **Conditional pass**: good for local exploration, long-distance connectivity incomplete, no statewide rebuild justified | Findings: `docs/reports/milestone-2b-geographic-validation.md`. Verdict [reported]; whether to close 2B is undecided |
+| 2C: Stevens Pass connector | Technical proof of concept passed (6 tests) | Technical report: `docs/reports/milestone-2c-stevens-pass.md`; six automated tests previously reported. One hand-picked connector, not verified for pedestrian use. |
 
 **Step 1 (targeted fixes), delivery `step1-fixes`, built 2026-12-23.** Hidden connectors (McEnry Bridge), scattered-trail framing (Lake to Lake), trail name in the top bar. No build or phone test result is on record [unverified].
 
