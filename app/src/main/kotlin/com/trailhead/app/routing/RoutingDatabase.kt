@@ -5,7 +5,10 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.driver.bundled.SQLITE_OPEN_READONLY
+import com.trailhead.core.geo.MapArea
 import com.trailhead.core.network.ImportOutcome
+import com.trailhead.core.network.NetworkSegment
+import com.trailhead.core.network.decodeCoordinates
 import com.trailhead.core.network.RoutingInstaller
 import com.trailhead.core.network.RoutingManifest
 import com.trailhead.core.network.StartupResult
@@ -24,6 +27,51 @@ object RoutingDatabase {
 
     private val _status = MutableStateFlow(Status())
     val status: StateFlow<Status> = _status.asStateFlow()
+
+    private val _planning = MutableStateFlow(false)
+    /** True while Plan mode is open; the database is not replaced then. */
+    val planning: StateFlow<Boolean> = _planning.asStateFlow()
+
+    fun setPlanning(open: Boolean) {
+        if (open && _status.value.busy) return
+        _planning.value = open
+    }
+
+    /** Segments whose bounds meet the box, at most [limit]. Blocking; call off the main thread. */
+    fun segments(context: Context, area: MapArea, limit: Int = 1500): List<NetworkSegment> {
+        val manifest = _status.value.installed ?: return emptyList()
+        val db = BundledSQLiteDriver().open(installer(context).fileFor(manifest).path, SQLITE_OPEN_READONLY)
+        try {
+            return db.prepare(
+                "SELECT s.segment_id, s.way_id, s.from_node, s.to_node, s.length_m, s.coords, " +
+                    "s.access_status, s.highway, s.name, s.foot_oneway " +
+                    "FROM segment_rtree r JOIN segment_key k ON k.key = r.key " +
+                    "JOIN segment s ON s.segment_id = k.segment_id " +
+                    "WHERE r.max_lat >= ? AND r.min_lat <= ? AND r.max_lon >= ? AND r.min_lon <= ? LIMIT ?"
+            ).use { q ->
+                q.bindDouble(1, area.south)
+                q.bindDouble(2, area.north)
+                q.bindDouble(3, area.west)
+                q.bindDouble(4, area.east)
+                q.bindLong(5, limit.toLong())
+                buildList {
+                    while (q.step()) {
+                        add(
+                            NetworkSegment(
+                                id = q.getText(0), wayId = q.getLong(1), fromNode = q.getLong(2), toNode = q.getLong(3),
+                                lengthM = q.getDouble(4), points = decodeCoordinates(q.getBlob(5)),
+                                access = q.getText(6), highway = q.getText(7),
+                                name = if (q.isNull(8)) null else q.getText(8),
+                                footOneway = if (q.isNull(9)) null else q.getText(9),
+                            )
+                        )
+                    }
+                }
+            }
+        } finally {
+            db.close()
+        }
+    }
 
     // Its own scope, so leaving the screen does not abandon an import.
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -59,7 +107,7 @@ object RoutingDatabase {
     /** [uris] are the two files picked together: the database and its manifest. */
     fun import(context: Context, uris: List<Uri>) {
         val app = context.applicationContext
-        if (_status.value.busy) return
+        if (_status.value.busy || _planning.value) return
         _status.value = _status.value.copy(busy = true, message = "Copying and checking...")
         scope.launch {
             startupCheck(app, hikeActive = true) // if it has not run yet, delete nothing old

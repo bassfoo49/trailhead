@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -35,6 +36,11 @@ fun RoutingDatabaseSection() {
                 style = MaterialTheme.typography.titleSmall,
             )
             status.message?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+            if (status.installed != null) {
+                OutlinedButton(enabled = !status.busy, onClick = { RoutingDatabase.setPlanning(true) }) {
+                    Text("Plan a route")
+                }
+            }
             Button(enabled = !status.busy, onClick = { picker.launch(arrayOf("*/*")) }) { Text("Import database") }
         }
     }
