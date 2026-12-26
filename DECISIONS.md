@@ -177,3 +177,38 @@ Access restrictions and uncertainty are preserved (D-33; implemented as `access_
 
 ## Removed or rejected
 Pack-weight calculator (removed by owner). Vector tile packs (not needed yet). Gradle 9.6.0 (broke the build). Listing every search result at once. Stitching preview pieces into one line. Live Overpass and Nominatim trail lookups (D-07).
+
+
+### Milestone 3A architecture approvals (2026-12-25; design only)
+
+**Numbering note:** Milestone 3A Decisions 1–6 are separate from historical D-01 through D-40. None of the Milestone 3A approvals authorizes implementation.
+
+#### Prior Milestone 3A Decisions 1–3 (owner approved before this review)
+- **1, Washington on Android:** use the complete statewide routing SQLite database, without loading it all into RAM; installation and updates remain open.
+- **2, disconnected route sections:** retain flat SavedRoute points and add `sectionStarts` with backward-compatible defaults; drawing, measurement, GPX, and watch consumers must honor boundaries. Not built.
+- **3, geometry and provenance:** preserve authoritative saved geometry plus ordered OSM segment references; network updates must never silently change saved routes. Exact contract remains open.
+
+#### Milestone 3A Decision 4: integrated R-tree per state (owner approved)
+- **Decision:** each state can have its own self-contained SQLite routing database with an integrated R-tree geographic index. Washington first; Oregon later. Keep the validated original as a recovery baseline and create a newly verified indexed runtime copy.
+- **Reasoning:** efficient bounded geographic lookup with low working-memory requirements, without a separate index file to synchronize.
+- **Consequences:** index not yet built; R-tree availability, integer-key mapping, size, speed, installation and updates require validation. Connector layering remains open (D-36).
+
+#### Milestone 3A Decision 5: unified Trails discovery and planning map (owner approved)
+- **Decision:** retain Catalog v2.2 for search/discovery and use the detailed OSM network for planning. Replace the gray Trail In Context sketch with an embedded, expandable MapLibre map inside Trails. Browse and Plan share that map; Hike remains for following and recording.
+- **Reasoning:** preserve fast catalog discovery and avoid unnecessary screen changes or expensive catalog-to-segment matching.
+- **Consequences:** catalog geometry is a non-authoritative guide, not route geometry; different OSM snapshots may coexist with provenance tracked. Routing-network queries activate in Plan mode, not ordinary browsing. This partially supersedes D-05 and D-21; D-18's context roles remain relevant.
+
+#### Milestone 3A Decision 6: connection-aware segment selection (owner approved)
+- **Decision:** at suitable zoom, show bounded nearby OSM segments, emphasize the selected route and valid continuations at its active endpoint, and permit switching the active end. Other segments remain selectable. Ambiguous taps require explicit choice. Travel direction, loops, repeated segments, Undo, and access/direction warnings are part of the approved interaction design.
+- **Reasoning:** guide connected route building without hiding disconnected choices or overwhelming the map.
+- **Consequences:** a disconnected selection uses D-38's **Add Anyway** warning and D-39's separate-section geometry. Catalog lines are faint and non-selectable while planning. Numeric zoom, feature, cache and tap limits require device measurements. Precise first-segment direction, earlier-route touch behavior, access prompts and foot-oneway policy remain to be resolved before implementation.
+
+#### Historical decisions clarified (not deleted)
+- **D-01:** the enduring separation is Trails = discovery **and planning**, Hike = following/recording, Logbook = history. Existing Show on map is legacy behavior, not the intended planning flow.
+- **D-05:** discovery-before-planning still applies; the planned Add To Hike selection inside the flat context view is superseded by Plan mode on the Trails map.
+- **D-11 / D-15 / D-32:** catalog junction links remain discovery context; authoritative route adjacency uses shared nodes in the detailed OSM network, not dissolved catalog geometry.
+- **D-21:** the flat drawing was a first step and remains implemented; the approved replacement is MapLibre within Trails.
+- **D-36:** separate connector layer remains a valid proof-of-concept design, but integration with the approved self-contained state database is **unresolved**, not silently superseded.
+- **D-38 / D-39:** Add Anyway and visibly separate disconnected sections remain approved and unimplemented.
+
+**Next proposed architecture topic:** Milestone 3A Decision 7, supplemental connector integration. Partial-segment selection, Android database delivery/updates and performance thresholds remain open. No code, scripts, or databases are authorized to change by these entries.

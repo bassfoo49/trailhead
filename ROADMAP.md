@@ -1,6 +1,6 @@
 # Trailhead: Roadmap
 
-Updated 2026-12-24. Order reflects **value to hiking against risk**, and the owner's preference for focused milestones with discussion first.
+Updated 2026-12-25. Order reflects **value to hiking against risk**, and the owner's preference for focused milestones with discussion first.
 
 ## Completed
 
@@ -20,28 +20,28 @@ Updated 2026-12-24. Order reflects **value to hiking against risk**, and the own
 | Milestone 2C: Stevens Pass connector | Proof of concept only |
 
 ## Current
-
-- **Milestone 2B:** conditional pass; closing it is undecided.
-- **Recovery Kit update**, awaiting review.
+- **Milestone 3A: architecture review, design only.** Decisions 1–6 are approved by the owner; none of the new routing/map features is implemented or authorized for implementation. See ARCHITECTURE.md section 6.2 and DECISIONS.md's Milestone 3A entries.
+- **Milestone 2B:** conditional geographic validation pass; closure remains undecided.
+- **Recovery Kit preservation:** the five Recovery Kit files, DECISIONS.md and ROADMAP.md were reconciled for Milestone 3A and approved for commit on 2026-12-25.
 - **Step 1 fixes:** phone verification not on record.
+- **Backups:** owner confirms independent PBF and SQLite backups; copied-file locations and hashes are not recorded.
 
-The Step 2 two-area pilot is superseded by 2A. Its reason still holds: Lacamas showed that whole named trails cannot be chosen from, and a map built first would still highlight a whole name.
+## Approved Milestone 3A architecture (not built)
+1. Full Washington SQLite routing database on Android; no whole-database RAM load.
+2. SavedRoute flat points plus explicit `sectionStarts` for disconnected sections, with compatibility across phone, GPX and watch.
+3. Saved geometry plus OSM segment provenance, with geometry authoritative.
+4. Integrated SQLite R-tree in a self-contained database per state; Washington first, Oregon future.
+5. Catalog **v2.2** for discovery, detailed OSM network for planning; replace the flat Trails context sketch with an embedded, expandable MapLibre map, sharing Browse and Plan modes. Hike is for following/recording.
+6. Connection-aware Plan mode: zoom-bounded nearby segments, highlighted active-end continuations, ambiguous-tap choice, direction/reverse, loops, Undo, access warnings, and disconnected **Add Anyway** with visibly separate sections.
 
-## Before Android integration (none of this is built)
+## Next architectural decisions (not implementation authorization)
+1. **Proposed Decision 7:** reconcile supplemental connector layering (D-36) with self-contained per-state databases, including provenance and access uncertainty.
+2. Decide partial-segment starts/ends and unresolved interaction policies (first direction, active-end behavior, foot-oneway and access prompts).
+3. Design Android database installation, integrity verification, updates and rollback without changing saved routes.
+4. Validate R-tree support and key design; measure query speed, storage, RAM, zoom/feature limits and rendering on actual data/devices.
+5. Review GPX/phone/watch section-break compatibility and physically test following before relying on planned routes.
 
-1. Keep a durable, checksummed copy of the PBF and database.
-2. Decide how much of the roughly 607 MB network the phone needs (regional subset, format, updates).
-3. Define the saved-route format: own geometry, direction, breaks, access status.
-4. Define how access unknown, restricted and prohibited, and barriers, are shown.
-5. Decide how connectors are reviewed, stored and combined on the phone.
-6. Review ODbL obligations before any public release.
-
-## Next (proposed; needs the owner's approval)
-
-1. **Design only:** items 2 to 5 above, tested on paper against Lacamas and the owner's Three Corner Rock hike. No code.
-2. Then: discovery map with tappable segments in the Trails tab.
-3. Then: hike builder saving a route, including the D-38 override.
-4. A real GPX on the Hike tab and watch, and a real outdoor hike, before step 3 is relied on.
+**Implementation sequence is not approved.** Preserve existing catalog, Hike, Wear OS and Logbook behavior. The earlier two-area segment pilot remains superseded by statewide Milestone 2A.
 
 ## Future
 
@@ -49,13 +49,13 @@ The Step 2 two-area pilot is superseded by 2A. Its reason still holds: Lacamas s
 |---|---|
 | Loop hints and "trail systems near me" | Strong discovery signals available from links (67 trails are closed rings; 145 of 635 small systems contain a cycle). Needs same-name splitting to be trustworthy; cycle results need checking first |
 | Catalog v3: split same-name trails, stable ids, correct lengths, trail class, aliases | Fixes wrong "nearby", leaking connections and duplicates. Owner: not a prerequisite, do it when it gets in the way |
-| Map-based context view | Adds terrain. Reuses `TrailContext`; only the renderer changes |
-| Route building and distances | The network now exists (2A); needs the format and phone design above |
+| Map-based context view | **Approved (Decision 5), not built.** Adds terrain. Reuses `TrailContext` |
+| Route building and distances | **Approved architecture, not built**; requires section-aware SavedRoute and Android network integration. |
 | Route progress, ETA, off-route alert | Needs routes worth following |
 | Recorded hikes as preferred routes | A walked line beats map lines (ARCHITECTURE section 3) |
 | **Safety:** overdue check-in, emergency contacts, low-battery safe mode | In the original brief and still missing. Deserves to move up once real hikes start |
 | Elevation gain, destinations, trailheads | What makes a hike interesting; needs new data |
-| Oregon | Mostly a data export plus testing |
+| Oregon | Future separate self-contained state routing database with its own R-tree; cross-state routing deferred. |
 
 ## Deferred (decided, not forgotten)
 

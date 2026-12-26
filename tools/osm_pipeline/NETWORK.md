@@ -125,6 +125,8 @@ Source: Source: [Milestone 2B geographic validation](../../docs/reports/mileston
 | `issue` | `kind`, `way_id`, `node_id`, `detail` |
 | `connector_candidate` | excluded highway ways touching the network at 2+ nodes: possible missing links |
 
+Indexes: `segment_way` (`way_id`, `seq`), `segment_from`, `segment_to`, `segment_component`. There is no geographic index.
+
 `node_ids`: little-endian int64 array. `coords`: little-endian int32 `lat_e7, lon_e7` pairs.
 Both are in OSM way order. A way is rebuilt by joining its segments in `seq` order.
 Segment IDs are deterministic for the same input and pipeline, and **not stable** across OSM
@@ -132,6 +134,16 @@ edits. A saved hike must store its own geometry and direction.
 
 Identical input, code and library versions give the same content; byte equality also assumes
 the same SQLite version. Timings are kept in the report, not the database.
+
+## Planned use by the app (approved design, not built)
+
+Milestone 3A, see [ARCHITECTURE.md](../../ARCHITECTURE.md) section 6.2. `build_network.py` and schema version 1 do none of this yet.
+
+- Each state gets one self-contained routing database with an integrated SQLite R-tree (Decision 4).
+- The app uses it for planning; the trail catalog stays separate and is used for discovery (Decision 5).
+- Segment selection connects only through shared nodes (Decision 6). `component_id` is not adjacency.
+
+Open: how supplemental connectors (kept in a separate database today) fit a self-contained state database; partial segments; installation and updates; performance thresholds; R-tree support on the phone and a stable integer key for it.
 
 ## Reports and failure
 
@@ -152,7 +164,7 @@ complete way that cannot be rebuilt, or an empty network. Issues are warnings.
 
 ## Known limitations
 
-- Geographic accuracy is untested (Milestone 2B).
+- Milestone 2B performed geographic validation with a conditional pass. Tested areas revealed missing junctions and potential near-misses; crossing detection, access, direction and statewide completeness remain limited. Geographic connectivity does not establish legal access or safety.
 - Unbridged or unsplit crossings that lack a shared node in OSM are neither joined nor detected.
 - Pedestrian areas are kept only as tagged closed ways; multipolygon areas are not read, and
   nobody can cut across an area.

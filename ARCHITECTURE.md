@@ -3,6 +3,8 @@
 The long-term thinking. Current status is in [PROJECT_STATE.md](PROJECT_STATE.md); individual decisions are in [DECISIONS.md](DECISIONS.md).
 Sections marked **(intent)** describe design direction that is **not built**.
 
+**Numbering:** "Milestone 3A Decision 4, 5, 6" (section 6.2) are not D-04, D-05 and D-06 in DECISIONS.md.
+
 ## 1. The product model
 
 | Surface | Question it answers | Tense |
@@ -11,7 +13,7 @@ Sections marked **(intent)** describe design direction that is **not built**.
 | **Hike** | What am I doing, or about to do? | Now |
 | **Logbook** | What have I done? | Past |
 
-Keeping the three apart is the most important structural decision. A screen that mixes them has to answer "is this something I might do, am doing, or did?" for every item. So exploring a trail never changes the current route, and past hikes are never mixed into search results. The one crossing today is deliberate: **Show on map** draws a trail on the Hike map.
+Keeping the three apart is the most important structural decision. A screen that mixes them has to answer "is this something I might do, am doing, or did?" for every item. So exploring a trail never changes the current route, and past hikes are never mixed into search results. The one crossing today is deliberate: **Show on map** draws a trail on the Hike map. Approved planning (section 6.2) happens inside Trails and does not add another crossing: Hike stays for following and recording.
 
 ## 2. Why a trail is not a hike
 
@@ -52,7 +54,7 @@ So anything of the user's that refers to a catalog trail must **copy what it nee
 | Stage | Where | Exists today | Missing |
 |---|---|---|---|
 | **Discovery** | Trails tab | Offline search, nearby, detail page, context view, saved trails | Trail systems, loop hints, elevation, trailheads, map view |
-| **Planning** | Trails to Hike **(intent)** | GPX import as a route | Add To Hike, route building, distances |
+| **Planning** | Trails, Plan mode **(intent, section 6.2)** | GPX import as a route | Segment selection, route building, distances |
 | **Execution** | Hike tab and watch | Recording, live phone view, breadcrumb, route following (untested), storm alert, SOS | Progress and ETA, off-route alert, safety check-in |
 | **Review** | Logbook | Stats, elevation, map, photos, export, share | Social card, 3D view |
 
@@ -81,9 +83,11 @@ A **route** is an ordered line the user intends to follow. Where it came from sh
 ```
  GPX file (built) ──────────────┐
  Recorded hike from Logbook ────┤
- Junction chain from catalog ───┼──>  SavedRoute (ordered points + stats)  -->  Hike tab  -->  watch breadcrumb
+ OSM segments, Plan mode ───────┼──>  SavedRoute (ordered points + stats)  -->  Hike tab  -->  watch breadcrumb
  Hand-drawn or trailhead-based ─┘
 ```
+
+The diagram previously showed a "junction chain from catalog" as a source. Milestone 3A Decision 5 supersedes it: planned geometry and connectivity come from the OSM network, not the catalog.
 
 Rules for whoever builds it:
 1. Every source produces the existing `SavedRoute` shape and records **which source** made it.
@@ -101,7 +105,45 @@ Rules for whoever builds it:
 
 This is separate from the search catalog and the app's Room database (D-32, D-36). It replaces "a noded network computed from the unsimplified lines" in rule 2 above as the source for catalog-independent routing. See [NETWORK.md](tools/osm_pipeline/NETWORK.md) and [NETWORK_MILESTONES.md](NETWORK_MILESTONES.md).
 
-**Open design question (intent):** section 6 describes `SavedRoute` as one ordered point list. D-39 requires disconnected parts to stay separate, so the format, the phone drawing, distances and the 500-point watch transfer need a way to mark breaks. Check the code before designing this.
+**Section breaks (design resolved, not built).** This section previously left open how disconnected parts would be marked. Milestone 3A approved keeping `SavedRoute`'s flat point list and adding `sectionStarts`; missing or empty means one continuous section. Phone drawing, distance, elevation, GPX and the watch transfer must honor breaks (D-39), and old saved routes must still load. None of this is implemented: `SavedRoute` and `WatchRoute` have no breaks, and an older watch build would draw across them.
+
+Also approved earlier in Milestone 3A, not built: a planned route saves its own geometry plus ordered OSM segment references as provenance. The geometry is authoritative and usable without the network database (D-34). Exact field types are open.
+
+### 6.2 Milestone 3A Decisions 4 to 6 (intent: approved by the owner, not built)
+
+**Decision 4: geographic indexing.** A SQLite R-tree integrated in each state's routing database. One self-contained database per state; Oregon would be a separate one. No such index exists today.
+
+**Decision 5: catalog for discovery, network for planning.** Catalog v2.2 stays the discovery and search layer, with no runtime matching to network segments. An expandable MapLibre map inside Trails replaces the context sketch. The OSM network supplies planned geometry and connectivity. Hike remains for following and recording.
+
+**Decision 6: connection-aware segment selection.**
+- Browse and Plan modes share the same Trails map.
+- Plan mode shows nearby network segments only at appropriate zoom levels.
+- Selected geometry is highlighted, as are connections from the active route end. The active end can be reversed.
+- Other segments stay selectable. A disconnected selection needs **Add Anyway** (D-38) and stays visibly separate (D-39).
+- Ambiguous taps need an explicit choice.
+- Travel direction, loops, backtracking, Undo and access warnings are supported.
+- Catalog v2.2 is a faint, non-selectable reference while planning.
+
+Connectivity means a shared OSM node (D-35). Catalog junction links are for discovery and are not routing connectivity.
+
+**Superseded designs, kept for history** (the original DECISIONS.md entries are unchanged; its Milestone 3A section records the same):
+
+| Entry | Original | Now |
+|---|---|---|
+| D-05 | Add To Hike is a selection step inside the context view | Selection happens on the Trails map in Plan mode. "Discovery before planning" still holds. |
+| D-21 | Flat drawing before a map | The map replaces the drawing. The drawing was the deliberate first step and is still what the app runs. |
+| D-36 | Connectors in a separate database, combined in memory | **Not superseded.** How this fits one self-contained database per state (Decision 4) is unresolved. |
+| D-38 | Warn and offer Add Anyway | Unchanged, and applied in Plan mode by Decision 6. |
+
+D-18 (context roles come from junctions) is not changed by these decisions; how the roles look on the map is not yet designed.
+
+**Unresolved**
+- **Supplemental connectors:** whether and how they are combined with a state database, and how they are marked. The one existing connector's access is unverified.
+- **Partial segments:** starting or ending partway along a segment.
+- **Database installation and updates** on the phone, including what an update means for saved provenance.
+- **Performance thresholds:** zoom level, feature limit, tap tolerance, query padding and cache size. To be measured, not guessed.
+- **R-tree feasibility:** support in the app's bundled SQLite is unchecked. `segment_id` is text, so the index needs a stable integer key.
+- **Selection details:** how the first segment's direction is set; whether a segment touching an earlier part of the route, but not the active end, counts as disconnected; whether travel against `foot_oneway` warns or is blocked; which access states prompt.
 
 ## 7. Code architecture
 

@@ -97,3 +97,22 @@ Structural validation establishes internal database consistency, not geographic 
 **Results [reported]:** six automated tests pass; the original database is unchanged; statewide validation was run (**its figures are not supplied**).
 
 **Limits:** one hand-picked example. No connector discovery, general routing or app integration. Shared nodes show that ways meet, not permission, safety, bridge condition or seasonal access. It does **not** show statewide connector readiness.
+
+## Read-only inspection of the statewide database [reported]
+Added 2026-12-25. The owner ran `sqlite3` with `mode=ro&immutable=1` on the real database; the output was not rerun for this document. SHA-256 was `073f0222cbda14c8724f8fa7316b1138251e322a7fde0a3ed3d5b024387f29ef` before and after.
+
+- `meta`: schema_version 1, rules_version 2, pyosmium 4.4.0, replication 2026-12-22T21:21:12Z, source SHA-256 as in Milestone 1.
+- Indexes: `segment_component`, `segment_to`, `segment_from`, `segment_way`, `sqlite_autoindex_segment_1`. No geographic index.
+
+## Milestone 3A: architecture (design only, in progress)
+Added 2026-12-25. No code, database or script has changed. The completed records above are unaffected. Details: [ARCHITECTURE.md](ARCHITECTURE.md) section 6.2.
+
+| Decision | Status |
+|---|---|
+| 4: integrated R-tree; one self-contained routing database per state | Approved, not built |
+| 5: catalog v2.2 for discovery; Trails map replaces the context sketch; network for planning | Approved, not built |
+| 6: connection-aware segment selection | Approved, not built |
+
+Unresolved: supplemental connector integration, partial-segment selection, database installation and updates, performance thresholds.
+
+Adding an R-tree will change the database's SHA-256. The hash above stays the record of the database that Milestones 2A to 2C used; an indexed database needs its own recorded hash and checks.

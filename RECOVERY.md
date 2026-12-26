@@ -12,6 +12,8 @@ In this order:
 
 **A new conversation starts with an empty sandbox.** It has no outputs and no uploads. The owner must provide the files.
 
+**Design state (2026-12-25).** Milestone 3A Decisions 4 to 6 are approved designs, recorded in ARCHITECTURE.md section 6.2. None is implemented. Approval of a design is not approval to build it. The original D-05 and D-21 entries are kept unchanged; the Milestone 3A section of DECISIONS.md and ARCHITECTURE.md section 6.2 say what superseded them.
+
 ## 2. What must be preserved
 
 | Item | Where | If lost |
@@ -22,8 +24,8 @@ In this order:
 | `watrailsraw_v2.gpkg` (raw segments) | Owner only | Not used by the 2A network; keep as history |
 | Pipeline code, `stevens_pass.json`, workflows | Git, `tools/osm_pipeline/`, `.github/workflows/` (verify) | Restore from milestone zips |
 | `washington-261222.osm.pbf` | Local: `C:\Users\xbr3w\Desktop\app\washington-261222.osm.pbf`. Independent backup confirmed by owner; backup location and copied-file hash not recorded here. SHA-256: `04238fae2ba9beead035d8aa8d83da3a37d795abcc66208886cfaf92ecaebb71`. Not stored in Git. | Restore from the verified backup or reacquire the exact source snapshot if available. |
-| `wa-trail-network.sqlite` | Local: `C:\Users\xbr3w\Desktop\app\wa-trail-network.sqlite`. SHA-256: `073f0222cbda14c8724f8fa7316b1138251e322a7fde0a3ed3d5b024387f29ef`. Not stored in Git; independent backup not confirmed. | Restore from backup if available, otherwise rebuild from the matching PBF and pipeline version. |
-| Milestone reports | Milestone 1 and 2B recovered in `docs/reports/` (pending commit); Milestone 2C technical report already committed in `docs/reports/milestone-2c-stevens-pass.md`. Original Milestone 2A execution report not recovered. | Preserve recovered reports in Git; reruns create new evidence rather than replacing original execution records. |
+| `wa-trail-network.sqlite` | Local: `C:\Users\xbr3w\Desktop\app\wa-trail-network.sqlite`. SHA-256: `073f0222cbda14c8724f8fa7316b1138251e322a7fde0a3ed3d5b024387f29ef`. Not stored in Git; independent backup on another hard drive confirmed by owner. Backup location and copied-file checksum not recorded or independently verified. | Restore from backup if available, otherwise rebuild from the matching PBF and pipeline version. |
+| Milestone reports | Milestone 1 and 2B committed in `docs/reports/`; Milestone 2C technical report already committed in `docs/reports/milestone-2c-stevens-pass.md`. Original Milestone 2A execution report not recovered. | Preserve recovered reports in Git; reruns create new evidence rather than replacing original execution records. |
 | Benchmark workbook, QGIS project and export steps | Owner only | Catalog cannot be reproduced the same way |
 | Shipped assets (3 CSVs) | Repo, `app/src/main/assets/catalog/` | Regenerate from the two exports |
 | Signing key / keystore | Owner's machine | Watch and phone must be signed alike to sync |
@@ -40,7 +42,7 @@ Ask the owner for:
 
 A starter message the owner can paste:
 
-> Read PROJECT_STATE.md, then ARCHITECTURE.md, DECISIONS.md, DATASETS.md, ROADMAP.md, RECOVERY.md and NETWORK_MILESTONES.md. Verify the repository against RECOVERY.md section 5 before changing anything, and tell me what you cannot verify.
+> Read PROJECT_STATE.md, then ARCHITECTURE.md (including section 6.2), DECISIONS.md, DATASETS.md, ROADMAP.md, RECOVERY.md and NETWORK_MILESTONES.md. Verify the repository against RECOVERY.md section 5 before changing anything, and tell me what you cannot verify.
 
 Claude should then check files, not trust the documents blindly, and **not** start feature work until the owner asks.
 
@@ -156,6 +158,8 @@ Get-FileHash washington-261222.osm.pbf -Algorithm SHA256
 ```
 
 **Rebuild the network.** GitHub > Actions > "Washington OSM download and validation" > Run workflow (default `snapshot_url` checks the PBF hash). Locally: `pip install -r tools/osm_pipeline/requirements-dev.txt`, `python -m pytest tools/osm_pipeline/tests`, then `validate_pbf.py` and `build_network.py` with the arguments in the workflow file (not copied here), then `validate_network.py FILE.sqlite`.
+
+An R-tree indexed database (approved, not built) will have a different hash by design; keep the verified 2A database unchanged.
 
 A rebuild can have the same content but a different file hash if SQLite or library versions differ. The 2B and 2C commands refer to the old hash, so record a new one and check content before replacing it.
 
