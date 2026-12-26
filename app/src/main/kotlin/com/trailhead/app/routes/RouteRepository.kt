@@ -7,6 +7,7 @@ import com.trailhead.core.gpx.GpxParser
 import com.trailhead.core.model.RouteSummary
 import com.trailhead.core.model.SavedRoute
 import com.trailhead.core.route.RouteBuilder
+import com.trailhead.core.sync.PlannedDistance
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -25,6 +26,8 @@ sealed interface ImportResult {
 object RouteRepository {
     private const val PREFS = "trailhead"
     private const val ACTIVE_KEY = "activeRouteId"
+    private const val FOLLOW_KEY = "followId"
+    private const val CONFIRMED_KEY = "followConfirmed"
     private const val MAX_FILE_BYTES = 25 * 1024 * 1024
 
     private val _routes = MutableStateFlow<List<RouteSummary>>(emptyList())
@@ -33,7 +36,12 @@ object RouteRepository {
     private val _activeRoute = MutableStateFlow<SavedRoute?>(null)
     val activeRoute: StateFlow<SavedRoute?> = _activeRoute.asStateFlow()
 
+    private val _watchConfirmed = MutableStateFlow(false)
+    /** True once the watch has acknowledged the planned distance of the current Follow. */
+    val watchConfirmed: StateFlow<Boolean> = _watchConfirmed.asStateFlow()
+
     suspend fun refresh(context: Context) = withContext(Dispatchers.IO) {
+        _watchConfirmed.value = prefs(context).getBoolean(CONFIRMED_KEY, false)
         val store = RouteStore(context.applicationContext)
         _routes.value = store.summaries()
         val id = activeId(context)
@@ -70,14 +78,23 @@ object RouteRepository {
     suspend fun follow(context: Context, id: String): Boolean {
         val app = context.applicationContext
         val route = withContext(Dispatchers.IO) { RouteStore(app).load(id) } ?: return false
-        withContext(Dispatchers.IO) { setActiveId(app, id) }
+        val followId = UUID.randomUUID().toString()
+        withContext(Dispatchers.IO) {
+            setActiveId(app, id)
+            setFollow(app, followId) // before sending, so a quick acknowledgment is recognised
+        }
         _activeRoute.value = route
-        return RouteSync.send(app, route)
+        val routeSent = RouteSync.send(app, route)
+        val distanceSent = RouteSync.sendPlannedDistance(app, PlannedDistance.of(followId, id, route.distanceM))
+        return routeSent && distanceSent
     }
 
     suspend fun stopFollowing(context: Context) {
         val app = context.applicationContext
-        withContext(Dispatchers.IO) { setActiveId(app, null) }
+        withContext(Dispatchers.IO) {
+            setActiveId(app, null)
+            setFollow(app, null)
+        }
         _activeRoute.value = null
         RouteSync.clear(app)
     }
@@ -101,6 +118,23 @@ object RouteRepository {
         val id = activeId(app) ?: return null
         return RouteStore(app).load(id)?.name
     }
+
+    /** An acknowledgment from the watch. One for an earlier Follow is ignored. */
+    @Synchronized
+    fun onWatchAck(context: Context, followId: String) {
+        if (prefs(context).getString(FOLLOW_KEY, null) != followId) return
+        prefs(context).edit().putBoolean(CONFIRMED_KEY, true).apply()
+        _watchConfirmed.value = true
+    }
+
+    @Synchronized
+    private fun setFollow(context: Context, followId: String?) {
+        prefs(context).edit().putString(FOLLOW_KEY, followId).putBoolean(CONFIRMED_KEY, false).apply()
+        _watchConfirmed.value = false
+    }
+
+    private fun prefs(context: Context) =
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     private fun activeId(context: Context): String? =
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(ACTIVE_KEY, null)

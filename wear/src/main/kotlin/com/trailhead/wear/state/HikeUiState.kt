@@ -23,4 +23,6 @@ data class HikeUiState(
     val phoneLinked: Boolean? = null,
     /** True once the finished hike has been queued for delivery to the phone. */
     val packageQueued: Boolean = false,
+    /** Null shows "Progress unavailable". */
+    val estimatedProgressPercent: Int? = null,
 )

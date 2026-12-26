@@ -52,6 +52,7 @@ fun MyRoutesSection(onFollowed: () -> Unit) {
     val scope = rememberCoroutineScope()
     val routes by RouteRepository.routes.collectAsStateWithLifecycle()
     val active by RouteRepository.activeRoute.collectAsStateWithLifecycle()
+    val watchConfirmed by RouteRepository.watchConfirmed.collectAsStateWithLifecycle()
     var deleting by remember { mutableStateOf<RouteSummary?>(null) }
 
     LaunchedEffect(Unit) { RouteRepository.refresh(context) }
@@ -104,12 +105,13 @@ fun MyRoutesSection(onFollowed: () -> Unit) {
                 RouteRow(
                     route = route,
                     following = active?.id == route.id,
+                    watchConfirmed = watchConfirmed,
                     onFollow = {
                         scope.launch {
                             val queued = RouteRepository.follow(context, route.id)
                             Toast.makeText(
                                 context,
-                                if (queued) "Route sent to your watch" else "Following it here. It could not be sent to the watch yet.",
+                                if (queued) "Sending to your watch" else "Following it here. It could not be sent to the watch yet.",
                                 Toast.LENGTH_SHORT,
                             ).show()
                             onFollowed()
@@ -124,7 +126,7 @@ fun MyRoutesSection(onFollowed: () -> Unit) {
 }
 
 @Composable
-private fun RouteRow(route: RouteSummary, following: Boolean, onFollow: () -> Unit, onStop: () -> Unit, onDelete: () -> Unit) {
+private fun RouteRow(route: RouteSummary, following: Boolean, watchConfirmed: Boolean, onFollow: () -> Unit, onStop: () -> Unit, onDelete: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(route.name, style = MaterialTheme.typography.titleSmall)
@@ -146,6 +148,10 @@ private fun RouteRow(route: RouteSummary, following: Boolean, onFollow: () -> Un
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp),
                     )
                 }
+                Text(
+                    if (watchConfirmed) "Watch confirmed progress distance" else "Watch has not confirmed yet",
+                    style = MaterialTheme.typography.labelSmall,
+                )
             }
         }
         if (following) OutlinedButton(onClick = onStop) { Text("Stop") } else Button(onClick = onFollow) { Text("Follow") }

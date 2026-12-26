@@ -10,10 +10,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.wear.compose.material.Text
 import com.trailhead.core.model.ExerciseState
 import com.trailhead.wear.state.HikeUiState
 
-/** Screen 3: breadcrumb (route + walked track), PAUSE/RESUME, and HOLD TO END HIKE. */
+/** Screen 3: walked track, estimated progress, PAUSE/RESUME, and HOLD TO END HIKE. */
 @Composable
 fun ControlsScreen(state: HikeUiState, onTogglePause: () -> Unit, onEndHike: () -> Unit) {
     val s = uiScale()
@@ -26,12 +28,19 @@ fun ControlsScreen(state: HikeUiState, onTogglePause: () -> Unit, onEndHike: () 
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
-        BreadcrumbCanvas(
-            route = state.route,
-            track = state.track,
-            waypoints = state.waypoints,
-            modifier = Modifier.width((132f * s).dp).height((72f * s).dp),
-        )
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            BreadcrumbCanvas(
+                route = emptyList(), // planned routes are followed on the phone
+                track = state.track,
+                waypoints = state.waypoints,
+                modifier = Modifier.width((132f * s).dp).height((58f * s).dp),
+            )
+            Text(
+                text = state.estimatedProgressPercent?.let { "Estimated Progress $it%" } ?: "Progress unavailable",
+                style = NumStyle,
+                fontSize = (11f * s).sp,
+            )
+        }
         PillButton(
             text = if (paused) "RESUME" else "PAUSE",
             background = if (paused) TrailColors.NeonGreen else TrailColors.Amber,

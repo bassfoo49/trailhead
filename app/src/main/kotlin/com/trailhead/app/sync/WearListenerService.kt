@@ -11,6 +11,7 @@ import com.google.android.gms.wearable.DataMapItem
 import com.google.android.gms.wearable.MessageEvent
 import com.google.android.gms.wearable.Wearable
 import com.google.android.gms.wearable.WearableListenerService
+import com.trailhead.app.routes.RouteRepository
 import com.trailhead.core.live.HikePhase
 import com.trailhead.core.sync.DataLayerContract
 import com.trailhead.core.sync.TrailCodec
@@ -44,6 +45,7 @@ class WearListenerService : WearableListenerService() {
             val path = item.uri.path ?: continue
             try {
                 when {
+                    path == DataLayerContract.DATA_PLANNED_DISTANCE_ACK -> handleProgressAck(item)
                     path.startsWith(DataLayerContract.DATA_PENDING_WAYPOINT) -> handleWaypoint(item)
                     path.startsWith(DataLayerContract.DATA_HIKE_PACKAGE) -> handlePackage(item)
                 }
@@ -51,6 +53,12 @@ class WearListenerService : WearableListenerService() {
                 Log.w(TAG, "Failed to handle $path", e)
             }
         }
+    }
+
+    private fun handleProgressAck(item: DataItem) {
+        val bytes = DataMapItem.fromDataItem(item).dataMap.getByteArray(DataLayerContract.KEY_JSON) ?: return
+        val ack = TrailCodec.decodePlannedDistanceAckOrNull(bytes) ?: return
+        RouteRepository.onWatchAck(applicationContext, ack.followId)
     }
 
     private fun handleWaypoint(item: DataItem) {

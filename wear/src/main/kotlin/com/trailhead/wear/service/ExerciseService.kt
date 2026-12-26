@@ -41,6 +41,7 @@ import com.trailhead.wear.R
 import com.trailhead.wear.logic.BarometricAltitude
 import com.trailhead.wear.logic.StormDropDetector
 import com.trailhead.wear.sync.PhoneSync
+import com.trailhead.wear.sync.WatchProgressRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -147,7 +148,9 @@ class ExerciseService : Service() {
         lastLoggedLevel = StormAlertLevel.NONE
         finishing = false
         ExerciseRepository.reset()
-        HikeRecorder.shared.reset(System.currentTimeMillis())
+        val startedAtMs = System.currentTimeMillis()
+        HikeRecorder.shared.reset(startedAtMs)
+        WatchProgressRepository.hikeStarted(this, startedAtMs)
         ExerciseRepository.update { it.copy(state = ExerciseState.PREPARING, clockMs = System.currentTimeMillis()) }
         startTicker()
         startPressure()
@@ -225,6 +228,7 @@ class ExerciseService : Service() {
         if (finishing) return
         finishing = true
         ExerciseRepository.update { it.copy(state = ExerciseState.ENDED) }
+        WatchProgressRepository.hikeEnded(this)
         val finalSnapshot = ExerciseRepository.snapshot.value
         val endedAtMs = System.currentTimeMillis()
         scope.launch {
@@ -246,6 +250,7 @@ class ExerciseService : Service() {
             .format(Instant.ofEpochMilli(epochMs).atZone(ZoneId.systemDefault()))
 
     private fun fail(message: String) {
+        WatchProgressRepository.hikeAborted(this)
         ExerciseRepository.update { it.copy(state = ExerciseState.IDLE, message = message) }
         shutdown()
     }

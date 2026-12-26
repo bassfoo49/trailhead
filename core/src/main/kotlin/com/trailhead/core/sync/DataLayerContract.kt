@@ -24,6 +24,10 @@ object DataLayerContract {
     const val DATA_HIKE_PACKAGE = "/th/data/hike/package"   // watch -> phone, Asset key = ASSET_PACKAGE
     const val DATA_PENDING_WAYPOINT = "/th/data/waypoint/"  // + waypoint id; offline-safe pin queue
 
+    // Estimated Progress: planned distance only, no geometry
+    const val DATA_PLANNED_DISTANCE = "/th/data/progress/planned"   // phone -> watch: PlannedDistance
+    const val DATA_PLANNED_DISTANCE_ACK = "/th/data/progress/ack"   // watch -> phone: PlannedDistanceAck
+
     const val ASSET_PACKAGE = "package_json"
     const val KEY_JSON = "json"
     const val KEY_TS = "ts"
@@ -41,6 +45,26 @@ data class WatchRoute(
     val latLon: DoubleArray,
     val totalDistanceM: Double,
 )
+
+/** Phone -> watch, once per Follow. */
+@Serializable
+data class PlannedDistance(
+    /** New for every Follow, so a value from an earlier Follow of the same route can be told apart. */
+    val followId: String,
+    val routeId: String,
+    /** Null when the route has no usable distance; the watch then shows progress as unavailable. */
+    val distanceM: Double? = null,
+) {
+    companion object {
+        /** Drops unusable distances, which JSON could not carry anyway (NaN, infinity). */
+        fun of(followId: String, routeId: String, distanceM: Double) =
+            PlannedDistance(followId, routeId, distanceM.takeIf { it.isFinite() && it > 0.0 })
+    }
+}
+
+/** Watch -> phone: this Follow's value has been stored on the watch. */
+@Serializable
+data class PlannedDistanceAck(val followId: String)
 
 /** Shared JSON codec so both ends agree on encoding. */
 object TrailCodec {
@@ -64,4 +88,12 @@ object TrailCodec {
 
     fun encode(r: WatchRoute): ByteArray = json.encodeToString(r).toByteArray()
     fun decodeRoute(b: ByteArray): WatchRoute = json.decodeFromString(b.decodeToString())
+
+    fun encode(p: PlannedDistance): ByteArray = json.encodeToString(p).toByteArray()
+    fun decodePlannedDistanceOrNull(b: ByteArray): PlannedDistance? =
+        runCatching { json.decodeFromString<PlannedDistance>(b.decodeToString()) }.getOrNull()
+
+    fun encode(a: PlannedDistanceAck): ByteArray = json.encodeToString(a).toByteArray()
+    fun decodePlannedDistanceAckOrNull(b: ByteArray): PlannedDistanceAck? =
+        runCatching { json.decodeFromString<PlannedDistanceAck>(b.decodeToString()) }.getOrNull()
 }

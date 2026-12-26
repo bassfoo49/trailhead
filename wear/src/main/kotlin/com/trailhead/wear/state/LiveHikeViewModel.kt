@@ -6,6 +6,8 @@ import androidx.lifecycle.viewModelScope
 import com.trailhead.core.model.StormAlertLevel
 import com.trailhead.core.model.TrackPoint
 import com.trailhead.core.model.Waypoint
+import com.trailhead.core.route.estimatedProgressPercent
+import com.trailhead.core.sync.ProgressSlot
 import com.trailhead.core.model.WaypointSource
 import com.trailhead.wear.service.ExerciseRepository
 import com.trailhead.wear.service.ExerciseService
@@ -14,6 +16,7 @@ import com.trailhead.wear.service.HikeRecorder
 import com.trailhead.wear.service.TelemetryMapper
 import com.trailhead.core.sync.WatchRoute
 import com.trailhead.wear.sync.PhoneSync
+import com.trailhead.wear.sync.WatchProgressRepository
 import com.trailhead.wear.sync.WatchRouteRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -43,15 +46,21 @@ class LiveHikeViewModel(application: Application) : AndroidViewModel(application
 
     init {
         WatchRouteRepository.load(application) // a route sent earlier is on disk
+        WatchProgressRepository.load(application)
     }
 
     override val state: StateFlow<HikeUiState> =
-        combine(repo.snapshot, recorder.recording, WatchRouteRepository.route) { snapshot, recording, route ->
-            buildUiState(snapshot, recording, route)
+        combine(
+            repo.snapshot, recorder.recording, WatchRouteRepository.route, WatchProgressRepository.slot,
+        ) { snapshot, recording, route, progress ->
+            buildUiState(snapshot, recording, route, progress)
         }.stateIn(
             viewModelScope,
             SharingStarted.Eagerly,
-            buildUiState(repo.snapshot.value, recorder.recording.value, WatchRouteRepository.route.value),
+            buildUiState(
+                repo.snapshot.value, recorder.recording.value,
+                WatchRouteRepository.route.value, WatchProgressRepository.slot.value,
+            ),
         )
 
     // Storm haptics for live hikes come from the service itself, so this never emits.
@@ -105,11 +114,20 @@ class LiveHikeViewModel(application: Application) : AndroidViewModel(application
         return cachedRoutePoints
     }
 
-    private fun buildUiState(s: ExerciseSnapshot, r: HikeRecorder.Recording, route: WatchRoute?): HikeUiState {
+    private fun buildUiState(
+        s: ExerciseSnapshot,
+        r: HikeRecorder.Recording,
+        route: WatchRoute?,
+        progress: ProgressSlot,
+    ): HikeUiState {
         val now = if (s.clockMs > 0L) s.clockMs else System.currentTimeMillis()
+        val telemetry = TelemetryMapper.fromSnapshot(s, now)
         return HikeUiState(
-            telemetry = TelemetryMapper.fromSnapshot(s, now),
-            route = routePoints(route), // the route chosen on the phone, shown dashed orange on the breadcrumb
+            telemetry = telemetry,
+            estimatedProgressPercent = estimatedProgressPercent(
+                telemetry.distanceM, progress.distanceFor(r.startedAtMs.takeIf { it > 0L }),
+            ),
+            route = routePoints(route), // the route chosen on the phone; no longer drawn on Screen 3
             track = r.track,
             waypoints = r.waypoints,
             storm = s.storm,

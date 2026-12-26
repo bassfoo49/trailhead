@@ -8,6 +8,7 @@ import com.google.android.gms.wearable.PutDataRequest
 import com.google.android.gms.wearable.Wearable
 import com.trailhead.core.model.SavedRoute
 import com.trailhead.core.route.RouteBuilder
+import com.trailhead.core.sync.PlannedDistance
 import com.trailhead.core.sync.DataLayerContract
 import com.trailhead.core.sync.TrailCodec
 import kotlinx.coroutines.CancellationException
@@ -33,9 +34,29 @@ object RouteSync {
         false
     }
 
-    /** Removes the route from the watch. */
-    suspend fun clear(context: Context): Boolean = try {
-        val uri = Uri.Builder().scheme(PutDataRequest.WEAR_URI_SCHEME).path(DataLayerContract.DATA_ACTIVE_ROUTE).build()
+    /** True once accepted for delivery. Only the watch's acknowledgment means it arrived. */
+    suspend fun sendPlannedDistance(context: Context, value: PlannedDistance): Boolean = try {
+        val request = PutDataMapRequest.create(DataLayerContract.DATA_PLANNED_DISTANCE).apply {
+            dataMap.putByteArray(DataLayerContract.KEY_JSON, TrailCodec.encode(value))
+        }.asPutDataRequest().setUrgent()
+        Wearable.getDataClient(context).putDataItem(request).await()
+        true
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        delete(context, DataLayerContract.DATA_PLANNED_DISTANCE) // don't leave an earlier route's distance
+        false
+    }
+
+    /** Removes the route and its planned distance from the watch. */
+    suspend fun clear(context: Context): Boolean {
+        val route = delete(context, DataLayerContract.DATA_ACTIVE_ROUTE)
+        val distance = delete(context, DataLayerContract.DATA_PLANNED_DISTANCE)
+        return route && distance
+    }
+
+    private suspend fun delete(context: Context, path: String): Boolean = try {
+        val uri = Uri.Builder().scheme(PutDataRequest.WEAR_URI_SCHEME).path(path).build()
         Wearable.getDataClient(context).deleteDataItems(uri).await()
         true
     } catch (e: CancellationException) {
