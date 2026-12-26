@@ -112,7 +112,8 @@ Added 2026-12-25. No code, database or script has changed. The completed records
 | 4: integrated R-tree; one self-contained routing database per state | Approved, not built |
 | 5: catalog v2.2 for discovery; Trails map replaces the context sketch; network for planning | Approved, not built |
 | 6: connection-aware segment selection | Approved, not built |
+| 7: connectors in a separate table inside each state's runtime database | Approved, not built |
 
-Unresolved: supplemental connector integration, partial-segment selection, database installation and updates, performance thresholds.
+Unresolved: connector review and verification criteria, prohibited-access override, mid-segment joins, partial-segment selection, database installation and updates, performance thresholds.
 
 Adding an R-tree will change the database's SHA-256. The hash above stays the record of the database that Milestones 2A to 2C used; an indexed database needs its own recorded hash and checks.

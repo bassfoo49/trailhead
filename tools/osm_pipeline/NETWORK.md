@@ -143,7 +143,9 @@ Milestone 3A, see [ARCHITECTURE.md](../../ARCHITECTURE.md) section 6.2. `build_n
 - The app uses it for planning; the trail catalog stays separate and is used for discovery (Decision 5).
 - Segment selection connects only through shared nodes (Decision 6). `component_id` is not adjacency.
 
-Open: how supplemental connectors (kept in a separate database today) fit a self-contained state database; partial segments; installation and updates; performance thresholds; R-tree support on the phone and a stable integer key for it.
+- Approved supplemental connectors go in a separate table in the same runtime database, individually reviewed; the validated database is not modified (Decision 7). The 2C scripts still write a separate `connector.sqlite`.
+
+Open: connector review criteria and table fields; mid-segment joins; prohibited-access override; partial segments; installation and updates; performance thresholds; R-tree support on the phone and a stable integer key for it.
 
 ## Reports and failure
 

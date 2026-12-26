@@ -20,7 +20,7 @@ Updated 2026-12-25. Order reflects **value to hiking against risk**, and the own
 | Milestone 2C: Stevens Pass connector | Proof of concept only |
 
 ## Current
-- **Milestone 3A: architecture review, design only.** Decisions 1–6 are approved by the owner; none of the new routing/map features is implemented or authorized for implementation. See ARCHITECTURE.md section 6.2 and DECISIONS.md's Milestone 3A entries.
+- **Milestone 3A: architecture review, design only.** Decisions 1–7 are approved by the owner; none of the new routing/map features is implemented or authorized for implementation. See ARCHITECTURE.md section 6.2 and DECISIONS.md's Milestone 3A entries.
 - **Milestone 2B:** conditional geographic validation pass; closure remains undecided.
 - **Recovery Kit preservation:** the five Recovery Kit files, DECISIONS.md and ROADMAP.md were reconciled for Milestone 3A and approved for commit on 2026-12-25.
 - **Step 1 fixes:** phone verification not on record.
@@ -33,13 +33,13 @@ Updated 2026-12-25. Order reflects **value to hiking against risk**, and the own
 4. Integrated SQLite R-tree in a self-contained database per state; Washington first, Oregon future.
 5. Catalog **v2.2** for discovery, detailed OSM network for planning; replace the flat Trails context sketch with an embedded, expandable MapLibre map, sharing Browse and Plan modes. Hike is for following/recording.
 6. Connection-aware Plan mode: zoom-bounded nearby segments, highlighted active-end continuations, ambiguous-tap choice, direction/reverse, loops, Undo, access warnings, and disconnected **Add Anyway** with visibly separate sections.
+7. Reviewed supplemental connectors in a separate table inside each state's runtime database; unverified ones distinctly styled with warnings; validated original unchanged.
 
 ## Next architectural decisions (not implementation authorization)
-1. **Proposed Decision 7:** reconcile supplemental connector layering (D-36) with self-contained per-state databases, including provenance and access uncertainty.
-2. Decide partial-segment starts/ends and unresolved interaction policies (first direction, active-end behavior, foot-oneway and access prompts).
-3. Design Android database installation, integrity verification, updates and rollback without changing saved routes.
-4. Validate R-tree support and key design; measure query speed, storage, RAM, zoom/feature limits and rendering on actual data/devices.
-5. Review GPX/phone/watch section-break compatibility and physically test following before relying on planned routes.
+1. **Proposed Decision 8:** Android database installation, integrity verification, updates and rollback without changing saved routes.
+2. Decide partial-segment starts/ends, connector review criteria, prohibited-access override, mid-segment joins, and interaction policies (first direction, active-end behavior, foot-oneway and access prompts).
+3. Validate R-tree support and key design; measure query speed, storage, RAM, zoom/feature limits and rendering on actual data/devices.
+4. Review GPX/phone/watch section-break compatibility and physically test following before relying on planned routes.
 
 **Implementation sequence is not approved.** Preserve existing catalog, Hike, Wear OS and Logbook behavior. The earlier two-area segment pilot remains superseded by statewide Milestone 2A.
 

@@ -109,7 +109,7 @@ This is separate from the search catalog and the app's Room database (D-32, D-36
 
 Also approved earlier in Milestone 3A, not built: a planned route saves its own geometry plus ordered OSM segment references as provenance. The geometry is authoritative and usable without the network database (D-34). Exact field types are open.
 
-### 6.2 Milestone 3A Decisions 4 to 6 (intent: approved by the owner, not built)
+### 6.2 Milestone 3A Decisions 4 to 7 (intent: approved by the owner, not built)
 
 **Decision 4: geographic indexing.** A SQLite R-tree integrated in each state's routing database. One self-contained database per state; Oregon would be a separate one. No such index exists today.
 
@@ -124,6 +124,14 @@ Also approved earlier in Milestone 3A, not built: a planned route saves its own 
 - Travel direction, loops, backtracking, Undo and access warnings are supported.
 - Catalog v2.2 is a faint, non-selectable reference while planning.
 
+**Decision 7: supplemental connectors.** Each state's runtime database holds connectors in a table logically separate from the extracted segments; the validated original database is not modified. (The Python 2C experiment, shown in section 6.1, still uses a separate file.)
+- Each connector is individually reviewed and approved. Excluded roads are never added automatically.
+- Approved but unverified connectors may appear in Plan mode, distinctly styled and identified, with a warning on selection.
+- Unknown access never means permitted or safe. Explicitly prohibited access is not offered as an ordinary continuation; whether it can be overridden is open.
+- Shared OSM nodes join primary and connector segments. Mid-segment joins are unsupported.
+- `SavedRoute` provenance records connector identity, source and layer. Saved geometry stays authoritative.
+- Any connector change means a newly validated runtime database version with its own checksum.
+
 Connectivity means a shared OSM node (D-35). Catalog junction links are for discovery and are not routing connectivity.
 
 **Superseded designs, kept for history** (the original DECISIONS.md entries are unchanged; its Milestone 3A section records the same):
@@ -132,13 +140,14 @@ Connectivity means a shared OSM node (D-35). Catalog junction links are for disc
 |---|---|---|
 | D-05 | Add To Hike is a selection step inside the context view | Selection happens on the Trails map in Plan mode. "Discovery before planning" still holds. |
 | D-21 | Flat drawing before a map | The map replaces the drawing. The drawing was the deliberate first step and is still what the app runs. |
-| D-36 | Connectors in a separate database, combined in memory | **Not superseded.** How this fits one self-contained database per state (Decision 4) is unresolved. |
+| D-36 | Connectors in a separate database, combined in memory | **Superseded in part by Decision 7:** still a separate layer, now a table inside the state database. |
 | D-38 | Warn and offer Add Anyway | Unchanged, and applied in Plan mode by Decision 6. |
 
 D-18 (context roles come from junctions) is not changed by these decisions; how the roles look on the map is not yet designed.
 
 **Unresolved**
-- **Supplemental connectors:** whether and how they are combined with a state database, and how they are marked. The one existing connector's access is unverified.
+- **Connectors:** what review and "verified" require; the connector table's exact fields; how the existing Stevens Pass connector is reviewed; mid-segment joins.
+- **Prohibited access:** whether it can be overridden, and whether Decision 7's rule also covers primary segments.
 - **Partial segments:** starting or ending partway along a segment.
 - **Database installation and updates** on the phone, including what an update means for saved provenance.
 - **Performance thresholds:** zoom level, feature limit, tap tolerance, query padding and cache size. To be measured, not guessed.

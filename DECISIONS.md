@@ -159,6 +159,7 @@ Recorded from the owner's 2026-12-24 brief. **Status** says what exists. Related
 ### D-36 Supplemental connectors stay separate from the primary network (owner)
 - **Reasoning:** the extraction rules and database stay reproducible; each addition stays visible and reversible.
 - **Consequences:** separate connector database, combined in memory. **Status:** one connector (2C).
+- **Update 2026-12-25 (Milestone 3A Decision 7):** the separation stays, as a separate table inside each state's runtime database. A separate database combined in memory remains how the 2C experiment works, but is no longer the planned phone design. Not built.
 
 ### D-37 No automatic statewide inclusion of excluded parking aisles or roads (owner)
 - **Reasoning:** connection is not permission (D-33).
@@ -191,7 +192,7 @@ Pack-weight calculator (removed by owner). Vector tile packs (not needed yet). G
 #### Milestone 3A Decision 4: integrated R-tree per state (owner approved)
 - **Decision:** each state can have its own self-contained SQLite routing database with an integrated R-tree geographic index. Washington first; Oregon later. Keep the validated original as a recovery baseline and create a newly verified indexed runtime copy.
 - **Reasoning:** efficient bounded geographic lookup with low working-memory requirements, without a separate index file to synchronize.
-- **Consequences:** index not yet built; R-tree availability, integer-key mapping, size, speed, installation and updates require validation. Connector layering remains open (D-36).
+- **Consequences:** index not yet built; R-tree availability, integer-key mapping, size, speed, installation and updates require validation. Connector layering was open at this approval (D-36); Decision 7 later resolved it.
 
 #### Milestone 3A Decision 5: unified Trails discovery and planning map (owner approved)
 - **Decision:** retain Catalog v2.2 for search/discovery and use the detailed OSM network for planning. Replace the gray Trail In Context sketch with an embedded, expandable MapLibre map inside Trails. Browse and Plan share that map; Hike remains for following and recording.
@@ -208,7 +209,22 @@ Pack-weight calculator (removed by owner). Vector tile packs (not needed yet). G
 - **D-05:** discovery-before-planning still applies; the planned Add To Hike selection inside the flat context view is superseded by Plan mode on the Trails map.
 - **D-11 / D-15 / D-32:** catalog junction links remain discovery context; authoritative route adjacency uses shared nodes in the detailed OSM network, not dissolved catalog geometry.
 - **D-21:** the flat drawing was a first step and remains implemented; the approved replacement is MapLibre within Trails.
-- **D-36:** separate connector layer remains a valid proof-of-concept design, but integration with the approved self-contained state database is **unresolved**, not silently superseded.
+- **D-36:** the separate connector layer was a proof-of-concept design whose fit with the self-contained state database was unresolved at Decisions 4 to 6. **Resolved by Decision 7:** logically separate table in the same runtime database.
 - **D-38 / D-39:** Add Anyway and visibly separate disconnected sections remain approved and unimplemented.
 
-**Next proposed architecture topic:** Milestone 3A Decision 7, supplemental connector integration. Partial-segment selection, Android database delivery/updates and performance thresholds remain open. No code, scripts, or databases are authorized to change by these entries.
+#### Milestone 3A Decision 7: supplemental connector integration (owner approved 2026-12-25)
+- **Decision:**
+  1. Connectors are stored in a logically separate table within each state's self-contained runtime SQLite database.
+  2. The original validated OSM database is preserved unchanged.
+  3. Each connector is individually reviewed and approved before inclusion. Excluded roads are never included automatically statewide.
+  4. Approved but unverified connectors may appear in Plan mode with distinct styling, clear identification and an explicit selection warning.
+  5. Access restrictions and uncertainty are preserved. Unknown access never implies legal permission or safety. Explicitly prohibited access must not appear as an ordinary selectable continuation; its override policy is unresolved.
+  6. Connectivity across primary and supplemental segments uses shared OSM nodes, not proximity or the original `component_id` values.
+  7. Mid-segment joins stay unsupported pending a separate decision.
+  8. SavedRoute provenance records connector identity, source information and layer.
+  9. Adding, removing or modifying connectors requires a newly validated runtime database version with its own checksum.
+  10. Saved route geometry stays authoritative and unaffected by later connector changes.
+- **Reasoning:** one file per state (Decision 4) while each addition stays visible and reversible (D-36, D-37).
+- **Consequences:** design only, not built. The 2C connector table lacks several fields Plan mode needs (name, surface, foot one-way, conditional access, lifecycle). The one existing connector (way 1030598406, access unknown) is a proof of concept; this decision does not approve it for inclusion.
+
+**Next architecture topic:** Proposed Decision 8 (not approved): database installation, integrity verification, updates and rollback. Partial-segment selection, the prohibited-access override, mid-segment joins and performance thresholds remain open. No code, scripts, or databases are authorized to change by these entries.
