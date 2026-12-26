@@ -145,7 +145,11 @@ Milestone 3A, see [ARCHITECTURE.md](../../ARCHITECTURE.md) section 6.2. `build_n
 
 - Approved supplemental connectors go in a separate table in the same runtime database, individually reviewed; the validated database is not modified (Decision 7). The 2C scripts still write a separate `connector.sqlite`.
 
-Open: connector review criteria and table fields; mid-segment joins; prohibited-access override; partial segments; installation and updates; performance thresholds; R-tree support on the phone and a stable integer key for it.
+- The runtime database is prepared and validated on a computer and imported manually on the phone, with size, SHA-256, compatibility and spatial-query checks (Decision 8). No script produces a manifest or runtime database yet.
+- A planned route may use part of a segment (Decision 9); the database is not split or changed for this.
+- `prohibited` segments can be added only through an explicit override (Decision 10); access values are not rewritten.
+
+Open: connector review criteria and table fields; mid-segment joins; prohibited-access warning and marking details; trim and provenance representation; manifest format; storage margin; performance thresholds; R-tree support on the phone and a stable integer key for it.
 
 ## Reports and failure
 

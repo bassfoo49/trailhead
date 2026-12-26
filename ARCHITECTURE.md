@@ -64,6 +64,8 @@ Each stage consumes the previous stage's output: discovery yields **candidates**
 
 **The watch is the instrument. The phone is the desk.**
 
+**Approved scope change (not built):** planned routes are viewed and followed on the phone. The watch's third screen will show the recorded track and an estimated progress percentage, not a planned route (section 6.2). The current watch still draws a route sent from the phone, and the description below includes that behavior.
+
 | Watch | Phone |
 |---|---|
 | Starts the hike (only the watch can) | Watches it live; can pause, resume, end |
@@ -89,6 +91,8 @@ A **route** is an ordered line the user intends to follow. Where it came from sh
 
 The diagram previously showed a "junction chain from catalog" as a source. Milestone 3A Decision 5 supersedes it: planned geometry and connectivity come from the OSM network, not the catalog.
 
+The "watch breadcrumb" step for planned routes is current behavior; showing planned routes on the watch is deferred (section 6.2).
+
 Rules for whoever builds it:
 1. Every source produces the existing `SavedRoute` shape and records **which source** made it.
 2. A catalog trail's preview lines are **not** a route: they are unordered pieces. Building a route from the catalog needs a noded network computed from the **unsimplified** lines.
@@ -109,7 +113,7 @@ This is separate from the search catalog and the app's Room database (D-32, D-36
 
 Also approved earlier in Milestone 3A, not built: a planned route saves its own geometry plus ordered OSM segment references as provenance. The geometry is authoritative and usable without the network database (D-34). Exact field types are open.
 
-### 6.2 Milestone 3A Decisions 4 to 7 (intent: approved by the owner, not built)
+### 6.2 Milestone 3A Decisions 4 to 12 (intent: approved by the owner, not built)
 
 **Decision 4: geographic indexing.** A SQLite R-tree integrated in each state's routing database. One self-contained database per state; Oregon would be a separate one. No such index exists today.
 
@@ -127,10 +131,43 @@ Also approved earlier in Milestone 3A, not built: a planned route saves its own 
 **Decision 7: supplemental connectors.** Each state's runtime database holds connectors in a table logically separate from the extracted segments; the validated original database is not modified. (The Python 2C experiment, shown in section 6.1, still uses a separate file.)
 - Each connector is individually reviewed and approved. Excluded roads are never added automatically.
 - Approved but unverified connectors may appear in Plan mode, distinctly styled and identified, with a warning on selection.
-- Unknown access never means permitted or safe. Explicitly prohibited access is not offered as an ordinary continuation; whether it can be overridden is open.
+- Unknown access never means permitted or safe. Explicitly prohibited access is not offered as an ordinary continuation; Decision 10 sets the override.
 - Shared OSM nodes join primary and connector segments. Mid-segment joins are unsupported.
 - `SavedRoute` provenance records connector identity, source and layer. Saved geometry stays authoritative.
 - Any connector change means a newly validated runtime database version with its own checksum.
+
+**Decision 8: database installation and updates.** The app ships without the routing database.
+- The indexed runtime file is built and fully validated on a computer; the verified original and its backups are preserved.
+- It is transferred by USB, chosen with the system file picker and streamed into app-private storage, apart from routes and hikes.
+- Size, SHA-256 and schema compatibility from a trusted manifest, plus a basic spatial query, are checked before atomic activation. A failed import leaves the active version usable.
+- No replacement during a planning session. One previous version is kept through a successful restart and validation, then deleted when no planning or hiking session is active.
+- Before that cleanup, a new version that fails to open, lacks required tables or indexes, or fails the post-restart test is rolled back; an unrelated crash alone does not count. After cleanup, recovery is a manual reimport.
+- One pending update per state. The user is told the transferred file can be deleted; the app does not delete it.
+- States are managed independently. Without a usable database only network-dependent planning is unavailable.
+- Database changes never modify SavedRoute or Logbook data.
+
+**Decision 9: partial segments.** A planned route may start, end or turn around partway along a segment.
+- The mapped geometry is trimmed there; nothing is invented and the database is unchanged.
+- Segment identity, direction and the portion used are kept with the route's own trimmed geometry, and distance counts only that portion.
+- Out-and-back and repeated traversal are allowed. A mid-segment start, end or reversal creates no junction.
+- From a mid-segment endpoint the user may stop, backtrack, or continue along the same segment to an existing end. Another segment connects only through a shared node, otherwise **Add Anyway** applies. The owner may revisit this if it causes practical problems.
+
+**Decision 10: prohibited access.** The same rule covers primary and connector segments.
+- Unknown, restricted and prohibited are distinct. Prohibited segments are never ordinary recommended continuations.
+- Including one needs a separate, prominent warning and an explicit action such as **Include Prohibited Segment**. If it is also disconnected, **Add Anyway** is needed too.
+- The mark stays visible in planning and following and is kept in `SavedRoute` provenance. It does not indicate permission or safety.
+
+**Watch scope (approved after Decision 12, not built).** Screen 3 shows the recorded track, not a planned line, plus Estimated Progress (distance walked over planned distance, capped at 100%, or "Progress unavailable"). Pause/Resume, End Hike, recording and safety functions stay. It is not route position or arrival confirmation. Until route sync changes, a route with breaks or prohibited portions must not be sent to the watch as a flat line.
+
+**Decision 14: planned distance.** On Follow the phone sends the distance and an identifier once, without geometry. The watch stores it, computes progress offline, clears it when that hike ends or is invalidated, shows "Progress unavailable" for a missing or stale value, and acknowledges it before the phone reports success. Not built.
+
+**Decision 11: the watch (deferred, kept for history).** The watch warns when a route with prohibited portions is activated and marks them on the breadcrumb with a pattern or symbol as well as color.
+- The phone sends the access ranges; the watch needs no network database and works offline.
+- Simplification keeps the boundaries. Section breaks (Decision 2) still apply.
+- GPS recording and watch safety features do not depend on the warnings.
+- `WatchRoute` carries neither breaks nor access ranges today, and an older watch app would ignore new fields.
+
+**Decision 12: incompatible watches (deferred; rationale applies to any reintroduction).** A route that needs section breaks, prohibited marking or a new payload format is not sent unless the watch app reports support; unknown counts as unsupported. The phone explains, prompts for an update and says whether an earlier route remains on the watch. Ordinary routes still sync. GPS recording and watch safety features are unaffected.
 
 Connectivity means a shared OSM node (D-35). Catalog junction links are for discovery and are not routing connectivity.
 
@@ -147,9 +184,11 @@ D-18 (context roles come from junctions) is not changed by these decisions; how 
 
 **Unresolved**
 - **Connectors:** what review and "verified" require; the connector table's exact fields; how the existing Stevens Pass connector is reviewed; mid-segment joins.
-- **Prohibited access:** whether it can be overridden, and whether Decision 7's rule also covers primary segments.
-- **Partial segments:** starting or ending partway along a segment.
-- **Database installation and updates** on the phone, including what an update means for saved provenance.
+- **Access display (Decision 10):** warning wording and visuals; how the phone following view and GPX export carry the mark.
+- **Watch Screen 3:** Decision 14 lifecycle details; retiring planned-geometry sync; layout and readability; legacy active routes; device and battery testing.
+- **Trimming (Decision 9):** exact representation of the trim position and provenance, and the controls for choosing it.
+- **Installation details (Decision 8):** manifest format, storage margin, interruption and restart tests, and what an update means for saved provenance.
+- **Section-aware compatibility:** phone and GPX handling of section breaks (watch route drawing is deferred).
 - **Performance thresholds:** zoom level, feature limit, tap tolerance, query padding and cache size. To be measured, not guessed.
 - **R-tree feasibility:** support in the app's bundled SQLite is unchecked. `segment_id` is text, so the index needs a stable integer key.
 - **Selection details:** how the first segment's direction is set; whether a segment touching an earlier part of the route, but not the active end, counts as disconnected; whether travel against `foot_oneway` warns or is blocked; which access states prompt.

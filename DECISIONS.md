@@ -185,14 +185,14 @@ Pack-weight calculator (removed by owner). Vector tile packs (not needed yet). G
 **Numbering note:** Milestone 3A Decisions 1–6 are separate from historical D-01 through D-40. None of the Milestone 3A approvals authorizes implementation.
 
 #### Prior Milestone 3A Decisions 1–3 (owner approved before this review)
-- **1, Washington on Android:** use the complete statewide routing SQLite database, without loading it all into RAM; installation and updates remain open.
+- **1, Washington on Android:** use the complete statewide routing SQLite database, without loading it all into RAM; installation and updates remain open. (Later approved in Decision 8.)
 - **2, disconnected route sections:** retain flat SavedRoute points and add `sectionStarts` with backward-compatible defaults; drawing, measurement, GPX, and watch consumers must honor boundaries. Not built.
 - **3, geometry and provenance:** preserve authoritative saved geometry plus ordered OSM segment references; network updates must never silently change saved routes. Exact contract remains open.
 
 #### Milestone 3A Decision 4: integrated R-tree per state (owner approved)
 - **Decision:** each state can have its own self-contained SQLite routing database with an integrated R-tree geographic index. Washington first; Oregon later. Keep the validated original as a recovery baseline and create a newly verified indexed runtime copy.
 - **Reasoning:** efficient bounded geographic lookup with low working-memory requirements, without a separate index file to synchronize.
-- **Consequences:** index not yet built; R-tree availability, integer-key mapping, size, speed, installation and updates require validation. Connector layering was open at this approval (D-36); Decision 7 later resolved it.
+- **Consequences:** index not yet built; R-tree availability, integer-key mapping, size, speed, installation and updates require validation (the installation and update design is Decision 8). Connector layering was open at this approval (D-36); Decision 7 later resolved it.
 
 #### Milestone 3A Decision 5: unified Trails discovery and planning map (owner approved)
 - **Decision:** retain Catalog v2.2 for search/discovery and use the detailed OSM network for planning. Replace the gray Trail In Context sketch with an embedded, expandable MapLibre map inside Trails. Browse and Plan share that map; Hike remains for following and recording.
@@ -218,7 +218,7 @@ Pack-weight calculator (removed by owner). Vector tile packs (not needed yet). G
   2. The original validated OSM database is preserved unchanged.
   3. Each connector is individually reviewed and approved before inclusion. Excluded roads are never included automatically statewide.
   4. Approved but unverified connectors may appear in Plan mode with distinct styling, clear identification and an explicit selection warning.
-  5. Access restrictions and uncertainty are preserved. Unknown access never implies legal permission or safety. Explicitly prohibited access must not appear as an ordinary selectable continuation; its override policy is unresolved.
+  5. Access restrictions and uncertainty are preserved. Unknown access never implies legal permission or safety. Explicitly prohibited access must not appear as an ordinary selectable continuation; its override policy is unresolved. *(Resolved later by Decision 10.)*
   6. Connectivity across primary and supplemental segments uses shared OSM nodes, not proximity or the original `component_id` values.
   7. Mid-segment joins stay unsupported pending a separate decision.
   8. SavedRoute provenance records connector identity, source information and layer.
@@ -227,4 +227,97 @@ Pack-weight calculator (removed by owner). Vector tile packs (not needed yet). G
 - **Reasoning:** one file per state (Decision 4) while each addition stays visible and reversible (D-36, D-37).
 - **Consequences:** design only, not built. The 2C connector table lacks several fields Plan mode needs (name, surface, foot one-way, conditional access, lifecycle). The one existing connector (way 1030598406, access unknown) is a proof of concept; this decision does not approve it for inclusion.
 
-**Next architecture topic:** Proposed Decision 8 (not approved): database installation, integrity verification, updates and rollback. Partial-segment selection, the prohibited-access override, mid-segment joins and performance thresholds remain open. No code, scripts, or databases are authorized to change by these entries.
+#### Milestone 3A Decision 8: routing-database installation, updates and rollback (owner approved 2026-12-25)
+- **Decision:** separate, manual, versioned installation with temporary rollback.
+  1. The app is installed without the routing database. A prepared database is initially transferred from a computer by USB; other delivery methods are deferred.
+  2. The indexed runtime database, with its R-tree and approved connector layer, is built and fully validated on the computer. The original verified database and its backups are preserved.
+  3. It is imported through Android's system file picker and streamed into app-private storage, separate from saved routes and hikes. It is never read whole into RAM.
+  4. Before activation the app checks a trusted manifest and identity: size, SHA-256, schema compatibility and a basic spatial query.
+  5. A new version is staged and activated atomically. An interrupted or failed import leaves the active version usable. The database is not replaced during a planning session.
+  6. One previous version is kept until the new one passes validation after an app restart, then deleted automatically when no planning or hiking session is active. No permanent or time-limited copy is kept on the phone. Older builds are archived on the computer.
+  7. Each state is managed independently. A missing or incompatible database disables only features that need the network; catalog search, Hike and Logbook remain available.
+  8. Database changes never modify SavedRoute or Logbook data.
+- **Clarifications (owner approved):**
+  - **Rollback:** the app reverts to the retained version if the new one fails to open, lacks required tables or indexes, or fails the post-restart compatibility or spatial test before cleanup. An unrelated app crash alone does not show the database is bad. The old version is never deleted before successful validation. After deletion there is no automatic rollback; recovery is a manual reimport from the computer archive. The owner accepts this to save phone storage.
+  - **One update at a time:** only one pending update per state. It is completed, rolled back or otherwise resolved before another starts.
+  - **Transferred file:** the copy in shared storage is outside Trailhead's control. After a successful import the app says it can be deleted manually; it does not delete it or assume permission to.
+- **Reasoning:** keeps the app small, needs no server, and protects a working version during an update without keeping two copies permanently.
+- **Consequences:** design only, not built. An update temporarily needs space for more than one copy. Uninstalling the app removes the imported database.
+- **Unresolved:** R-tree support on Android, manifest format, storage margin, interruption and restart tests, performance thresholds.
+
+#### Milestone 3A Decision 9: partial segments (owner approved 2026-12-25)
+- **Decision:** a planned route may start, end or turn around partway along a junction-to-junction segment.
+  1. The segment's existing mapped geometry is trimmed at the chosen position. No straight-line connectors are invented and the routing database is not modified.
+  2. The route keeps the segment's identity, travel direction and the portion used, alongside its own authoritative trimmed geometry.
+  3. Planned distance counts only the portions actually used.
+  4. Out-and-back travel and repeated traversal are supported, under the existing section-boundary, access and direction policies.
+  5. Starting, ending or reversing mid-segment creates no network junction. Different segments still connect only at shared OSM nodes.
+- **Alternatives:** whole segments only was rejected as too inaccurate for real starts and turnarounds. Joining at arbitrary mid-segment points was deferred as unnecessary complexity.
+- **Consequences:** design only, not built. Serialization types and UI controls are still to be designed. Mid-segment joins between separate ways remain unsupported and open (Decision 7).
+- **Clarification (owner approved), effect on Decision 6:** a mid-segment endpoint is not a network junction. From it the user may stop, backtrack along the same segment, or continue along that segment toward one of its existing ends. Another segment is a connected continuation only through an actual shared OSM node; otherwise the **Add Anyway** disconnected-section warning applies. No connecting geometry is invented.
+- **Owner's caveat:** accepted for the initial architecture and may be revisited if it causes practical problems. That is not authorization to add mid-segment joins.
+
+#### Milestone 3A Decision 10: explicit prohibited-access override (owner approved 2026-12-25)
+- **Decision:** the same policy applies to primary OSM segments and supplemental connectors.
+  1. Unknown, restricted and explicitly prohibited pedestrian access are distinguished. Unknown is not permission.
+  2. Prohibited segments are never offered as ordinary recommended continuations.
+  3. Including one takes a separate, prominent access warning and an affirmative action such as **Include Prohibited Segment**. An ordinary tap or generic warning is not enough.
+  4. The prohibited status stays visibly marked during planning and following, and is kept in SavedRoute provenance. The override is an acknowledgment, not evidence of permission or safety.
+  5. Connectivity and access are checked separately. A prohibited segment that is also disconnected needs both this acknowledgment and **Add Anyway**, and stays a visibly separate section.
+  6. OSM tags are not rewritten, excluded roads are not admitted automatically, and approving a connector does not verify pedestrian access.
+- **Consequences:** design only, not built. Resolves the override question left open in Decision 7. Wording, visual treatment and the confirmation interaction are still to be reviewed.
+
+#### Milestone 3A Decision 11: prohibited portions on the watch (owner approved 2026-12-25)
+*Status 2026-12-25: **deferred / superseded for current scope** by the watch scope decision below. Kept for history.*
+
+- **Decision:** the watch shows an initial warning and also marks prohibited portions on its breadcrumb map.
+  1. A clear warning appears when a route containing prohibited portions is activated for following.
+  2. Those portions are distinguished by a line pattern or symbol as well as color.
+  3. The phone prepares and sends the access ranges or boundaries. The watch works offline and without the routing database.
+  4. Route simplification preserves the boundaries; a prohibited portion is never silently shifted or erased.
+  5. Warnings are informational. They do not establish permission or safety, and are not precise on-trail restriction detection.
+  6. GPS recording, existing watch safety features and Hike and Logbook behavior do not depend on these warnings.
+- **Reasoning:** Decision 10 requires the mark during following; a single warning would not show where the portion is.
+- **Consequences:** design only, not built. Extends Decision 10 and interacts with section breaks (Decision 2, D-39). The current `WatchRoute` is a flat coordinate list with neither breaks nor access ranges. The watch's decoder ignores unknown fields, so an older watch app would show such a route without them.
+- **Unresolved:** payload format, range encoding, simplification method, mixed phone and watch versions, presentation and device testing.
+
+#### Milestone 3A Decision 12: block incompatible watch routes (owner approved 2026-12-25)
+*Status 2026-12-25: **deferred** by the watch scope decision below; not needed while planned routes are not sent to the watch. Its safety rationale applies to any reintroduction.*
+
+- **Decision:**
+  1. Before sending a route, the phone determines whether the connected watch app supports what the route requires, including section breaks (`sectionStarts`), prohibited-access markings and the payload format.
+  2. A route needing an unsupported feature is not transferred. The phone explains why and prompts for a watch app update.
+  3. Ordinary routes still sync. Both apps need not be updated together for a compatible route.
+  4. Unknown or unreported capability is not treated as support; only routes needing new features are blocked.
+  5. A blocked transfer says whether a previously active route remains on the watch and never implies the new one was installed.
+  6. GPS recording, watch safety features, saved routes and Logbook do not depend on route compatibility.
+- **Reasoning:** an older watch could silently draw nonexistent connections or hide restrictions. Sending with a warning and override was rejected.
+- **Consequences:** design only, not built. Closes the older-watch risk noted in Decision 11. Today `RouteSync.send` checks no watch capability, and its success means accepted for delivery, not installed on the watch.
+- **Unresolved:** capability negotiation, payload versioning, delayed delivery, mixed-version behavior and device tests.
+
+#### Milestone 3A watch scope decision: defer planned-route breadcrumbs (owner approved 2026-12-25)
+- **Decision:** the phone's Hike map is the primary place to view and follow a planned route. The watch remains a GPS recorder and hiking and safety instrument.
+- **Approved future watch Screen 3:**
+  1. Shows the recorded track actually walked, not a planned-route line.
+  2. Shows **Estimated Progress**: distance walked divided by planned distance, capped at 100%.
+  3. Keeps Pause/Resume and End Hike as they behave now.
+  4. Shows **Progress unavailable** when planned distance is missing, zero or invalid.
+  5. Progress is a rough distance estimate, not route position or arrival confirmation. Detours and backtracking may inflate it; the owner accepts this. Route-based progress is a possible later enhancement needing GPS-to-route matching.
+- **Retained:** GPS and exercise recording, health metrics, storm alerts, SOS, other safety functions and hike sync. Recording needs no phone connection or planned route.
+- **Effect on earlier decisions:** Decision 11's watch warning and marked breadcrumb, and Decision 12's compatibility gate, are deferred. Decision 10's phone warnings and markings remain. Saved geometry, section breaks, provenance and catalog/network separation are unchanged; watch drawing is no longer a current consumer of section breaks. The previously proposed stale-route question is not approved.
+- **Current behavior (unchanged):** following a route still sends it to the watch, and Screen 3 draws it dashed with the recorded track. No progress percentage exists. No working code is removed without a separately approved plan.
+- **Legacy risk:** until that sync is changed, a route with section breaks or prohibited portions must not be sent as a flat line, and a previously sent route can remain on the watch.
+- **Unresolved** (transfer and disconnected progress were later settled by Decision 14): layout and readability, legacy routes, device and battery testing.
+
+#### Milestone 3A Decision 14: send planned distance to the watch (owner approved 2026-12-25)
+- **Decision:**
+  1. When Follow is selected, the phone sends once a small payload with the planned distance and a route or hike identifier, with no planned-route geometry.
+  2. The watch stores it and shows **Estimated Progress** = min(100%, recorded distance / planned distance x 100) on Screen 3, also when disconnected.
+  3. The value is tied to the correct planned hike and cleared when that hike ends or is invalidated. A previous value is never silently reused.
+  4. A missing, zero, invalid or stale value shows **Progress unavailable**.
+  5. Accepted for delivery is distinguished from confirmed applied on the watch; success is not claimed before the watch acknowledges.
+  6. GPS recording, health and safety features, SOS, storm alerts and the recorded-track breadcrumb do not depend on this sync.
+- **Consequences:** design only, not built. A distance estimate, not route position; detours can inflate it. Today the watch route payload (`WatchRoute`) already includes `totalDistanceM` along with geometry, and no progress is shown.
+- **Note:** number 13 is unused; the earlier proposed Decision 13 was not approved.
+
+**Implementation:** The owner has authorized implementation to begin in a new session, starting with a small first slice within the approved architecture; no code has changed.

@@ -20,7 +20,7 @@ Updated 2026-12-25. Order reflects **value to hiking against risk**, and the own
 | Milestone 2C: Stevens Pass connector | Proof of concept only |
 
 ## Current
-- **Milestone 3A: architecture review, design only.** Decisions 1–7 are approved by the owner; none of the new routing/map features is implemented or authorized for implementation. See ARCHITECTURE.md section 6.2 and DECISIONS.md's Milestone 3A entries.
+- **Milestone 3A: architecture review, design only.** Decisions 1–12 are approved by the owner; none of the new routing/map features is implemented or authorized for implementation. See ARCHITECTURE.md section 6.2 and DECISIONS.md's Milestone 3A entries.
 - **Milestone 2B:** conditional geographic validation pass; closure remains undecided.
 - **Recovery Kit preservation:** the five Recovery Kit files, DECISIONS.md and ROADMAP.md were reconciled for Milestone 3A and approved for commit on 2026-12-25.
 - **Step 1 fixes:** phone verification not on record.
@@ -28,20 +28,28 @@ Updated 2026-12-25. Order reflects **value to hiking against risk**, and the own
 
 ## Approved Milestone 3A architecture (not built)
 1. Full Washington SQLite routing database on Android; no whole-database RAM load.
-2. SavedRoute flat points plus explicit `sectionStarts` for disconnected sections, with compatibility across phone, GPX and watch.
+2. SavedRoute flat points plus explicit `sectionStarts` for disconnected sections, with compatibility across phone and GPX (watch route drawing deferred).
 3. Saved geometry plus OSM segment provenance, with geometry authoritative.
 4. Integrated SQLite R-tree in a self-contained database per state; Washington first, Oregon future.
 5. Catalog **v2.2** for discovery, detailed OSM network for planning; replace the flat Trails context sketch with an embedded, expandable MapLibre map, sharing Browse and Plan modes. Hike is for following/recording.
 6. Connection-aware Plan mode: zoom-bounded nearby segments, highlighted active-end continuations, ambiguous-tap choice, direction/reverse, loops, Undo, access warnings, and disconnected **Add Anyway** with visibly separate sections.
 7. Reviewed supplemental connectors in a separate table inside each state's runtime database; unverified ones distinctly styled with warnings; validated original unchanged.
+8. Routing database built and validated on a computer, imported manually, activated atomically; one previous version kept until the new one is proven after restart.
+9. Routes may start, end or turn around partway along a segment, using trimmed mapped geometry; no new junctions.
+10. Prohibited segments only through a separate warning and explicit action; marked in planning and following.
+11. *(Deferred)* Watch warning and marked breadcrumb for prohibited portions.
+12. *(Deferred)* Do not send routes needing features the watch does not report.
+
+Watch scope change (approved, not built): planned routes on the phone; watch Screen 3 shows the recorded track, estimated progress, Pause/Resume and End Hike.
+14. Planned distance and identifier sent once to the watch on Follow (approved, not built).
 
 ## Next architectural decisions (not implementation authorization)
-1. **Proposed Decision 8:** Android database installation, integrity verification, updates and rollback without changing saved routes.
-2. Decide partial-segment starts/ends, connector review criteria, prohibited-access override, mid-segment joins, and interaction policies (first direction, active-end behavior, foot-oneway and access prompts).
-3. Validate R-tree support and key design; measure query speed, storage, RAM, zoom/feature limits and rendering on actual data/devices.
-4. Review GPX/phone/watch section-break compatibility and physically test following before relying on planned routes.
+1. **First implementation slice (authorized for a new session):** planned distance to the watch and Estimated Progress on Screen 3.
+2. Decide connector review criteria, mid-segment joins, trim representation and controls, access warning details, and interaction policies (first direction, active-end behavior, foot-oneway and restricted access).
+3. Validate R-tree support and key design; settle the manifest format and storage margin; test interrupted imports and restarts; measure query speed, storage, RAM, zoom/feature limits and rendering on actual data/devices.
+4. Review GPX and phone section-break compatibility, handle legacy watch route sync, and physically test following before relying on planned routes.
 
-**Implementation sequence is not approved.** Preserve existing catalog, Hike, Wear OS and Logbook behavior. The earlier two-area segment pilot remains superseded by statewide Milestone 2A.
+**Only the first slice (Decision 14 and watch Screen 3) is authorized; the later sequence is not approved.** Preserve existing catalog, Hike, Wear OS and Logbook behavior. The earlier two-area segment pilot remains superseded by statewide Milestone 2A.
 
 ## Future
 

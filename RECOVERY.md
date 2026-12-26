@@ -12,7 +12,7 @@ In this order:
 
 **A new conversation starts with an empty sandbox.** It has no outputs and no uploads. The owner must provide the files.
 
-**Design state (2026-12-25).** Milestone 3A Decisions 4 to 7 are approved designs, recorded in ARCHITECTURE.md section 6.2. None is implemented. Approval of a design is not approval to build it. The original D-05 and D-21 entries are kept unchanged; the Milestone 3A section of DECISIONS.md and ARCHITECTURE.md section 6.2 say what superseded them.
+**Design state (2026-12-25).** Milestone 3A Decisions 4 to 12, the watch scope decision and Decision 14 are approved designs (the watch parts of 11 and all of 12 are deferred), recorded in ARCHITECTURE.md section 6.2. None is implemented. Approval of a design is not approval to build it. The original D-05 and D-21 entries are kept unchanged; the Milestone 3A section of DECISIONS.md and ARCHITECTURE.md section 6.2 say what superseded them.
 
 ## 2. What must be preserved
 

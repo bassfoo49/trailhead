@@ -113,7 +113,14 @@ Added 2026-12-25. No code, database or script has changed. The completed records
 | 5: catalog v2.2 for discovery; Trails map replaces the context sketch; network for planning | Approved, not built |
 | 6: connection-aware segment selection | Approved, not built |
 | 7: connectors in a separate table inside each state's runtime database | Approved, not built |
+| 8: manual, versioned database installation with temporary rollback | Approved, not built |
+| 9: routes may start, end or turn around partway along a segment | Approved, not built |
+| 10: explicit override for prohibited access, primary and connector segments | Approved, not built |
+| 11: watch warning and marking of prohibited portions | Deferred for current scope |
+| 12: routes needing unsupported watch features are not sent | Deferred for current scope |
+| Watch scope: no planned-route breadcrumb; recorded track and estimated progress | Approved, not built |
+| 14: planned distance sent once to the watch | Approved, not built |
 
-Unresolved: connector review and verification criteria, prohibited-access override, mid-segment joins, partial-segment selection, database installation and updates, performance thresholds.
+Unresolved: connector review and verification criteria, prohibited-access warning and marking details, mid-segment joins, trim and provenance representation, manifest format and storage margin, R-tree support on Android, interruption and restart tests, performance thresholds.
 
 Adding an R-tree will change the database's SHA-256. The hash above stays the record of the database that Milestones 2A to 2C used; an indexed database needs its own recorded hash and checks.
