@@ -1,5 +1,7 @@
 package com.trailhead.app.ui
 
+import com.trailhead.app.routing.RoutingDatabase
+import com.trailhead.core.live.HikePhase
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -58,6 +60,7 @@ fun TrailheadApp() {
         RouteRepository.refresh(context)
         OfflineMaps.ensureBaseMap(context) // downloads the basic map on Wi-Fi if it is not there yet
         PhoneRepository.loadPending(context) // pins and photos added during a hike that was still running
+        RoutingDatabase.start(context, hikeActive = PhoneRepository.live.value.phase != HikePhase.NONE)
     }
 
     Scaffold(

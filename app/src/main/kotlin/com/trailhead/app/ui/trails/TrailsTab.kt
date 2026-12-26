@@ -408,6 +408,9 @@ fun TrailsTab(onRouteFollowed: () -> Unit, onShowOnMap: () -> Unit) {
         item { Text("Offline maps", style = MaterialTheme.typography.titleMedium) }
         item { OfflineMapsSection() }
 
+        item { Text("Routing database", style = MaterialTheme.typography.titleMedium) }
+        item { RoutingDatabaseSection() }
+
         item {
             Text(
                 "Trail catalog \u00A9 OpenStreetMap contributors, stored on this phone. Place lookup: OpenStreetMap Nominatim. " +
