@@ -8,7 +8,30 @@ data class RoutePoint(val lat: Double, val lon: Double, val ele: Double? = null)
 @Serializable
 data class RouteWaypoint(val lat: Double, val lon: Double, val ele: Double? = null, val name: String)
 
-/** A route imported from a GPX file, stored on the phone. The line is already thinned for storage. */
+/**
+ * One stretch of the network used by a planned route, in travel order. A record of where the
+ * geometry came from: the saved points stay authoritative and never depend on these ids.
+ */
+@Serializable
+data class SegmentRef(
+    /** The routing database build the ids belong to. */
+    val networkVersion: String,
+    val segmentId: String,
+    val wayId: Long,
+    val fromNode: Long,
+    val toNode: Long,
+    /** Portion used, in metres from [fromNode]. [exitM] below [enterM] means travelled toward [fromNode]. */
+    val enterM: Double,
+    val exitM: Double,
+    /** The database's access status when the route was planned. */
+    val accessStatus: String,
+    /** The user explicitly included a prohibited segment. Not permission. */
+    val prohibitedOverride: Boolean = false,
+    /** Set only for a reviewed connector: where it came from. Null means the primary OSM layer. */
+    val connectorSource: String? = null,
+)
+
+/** A route stored on the phone. The line is already thinned for storage. */
 @Serializable
 data class SavedRoute(
     val id: String,
@@ -21,7 +44,18 @@ data class SavedRoute(
     val elevationLossM: Double,
     /** True when the altitudes came from a coarse terrain model (trails found online) rather than a GPS recording. */
     val elevationEstimated: Boolean = false,
+    /** Indices in [points] where a new, disconnected section begins. Empty means one continuous line. */
+    val sectionStarts: List<Int> = emptyList(),
+    /** Empty for imported routes. */
+    val segments: List<SegmentRef> = emptyList(),
 ) {
+    /** The points split at the section breaks. Nothing is drawn or measured between sections. */
+    fun sections(): List<List<RoutePoint>> {
+        if (points.isEmpty()) return emptyList()
+        val starts = sectionStarts.filter { it > 0 && it < points.size }.distinct().sorted()
+        return (listOf(0) + starts + points.size).zipWithNext { from, to -> points.subList(from, to) }
+    }
+
     val hasElevation: Boolean get() = points.count { it.ele != null } >= 2
 
     fun summary() = RouteSummary(

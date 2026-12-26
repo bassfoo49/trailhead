@@ -101,7 +101,7 @@ private fun NoHikeContent(onOpenTrails: () -> Unit, onOpenLogbook: () -> Unit) {
         item {
             TrailMapCard(
                 track = emptyList(),
-                route = route?.points?.map { GeoPoint(it.lat, it.lon) }.orEmpty(),
+                route = route?.sections()?.map { part -> part.map { GeoPoint(it.lat, it.lon) } }.orEmpty(),
                 pins = emptyList(),
                 fallbackTarget = null,
                 routeKey = route?.id,
@@ -201,7 +201,7 @@ private fun ActiveHikeContent(live: LiveHikeTracker.Snapshot) {
             val head = live.track.lastOrNull()
             TrailMapCard(
                 track = live.track,
-                route = route?.points?.map { GeoPoint(it.lat, it.lon) }.orEmpty(),
+                route = route?.sections()?.map { part -> part.map { GeoPoint(it.lat, it.lon) } }.orEmpty(),
                 pins = watchPins + phonePins,
                 fallbackTarget = head?.let { GeoPoint(it.latitude, it.longitude) },
                 routeKey = route?.id,
@@ -288,7 +288,7 @@ private fun EndedHikeContent(live: LiveHikeTracker.Snapshot, onOpenLogbook: () -
 /** The route being followed: its numbers and elevation profile, with change and stop. */
 @Composable
 private fun FollowingCard(route: SavedRoute, onChange: () -> Unit, onStop: () -> Unit) {
-    val profile = remember(route.id) { TrackMath.elevationProfile(route.toTrackPoints()) }
+    val profile = remember(route.id) { TrackMath.elevationProfile(route.toTrackPoints(), sectionStarts = route.sectionStarts) }
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Following", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -50,9 +50,13 @@ object TrackMath {
     }
 
     /** Distance from the start to each point; the first entry is 0. */
-    fun cumulativeDistancesM(track: List<TrackPoint>): DoubleArray {
+    fun cumulativeDistancesM(track: List<TrackPoint>, sectionStarts: Collection<Int> = emptyList()): DoubleArray {
         val out = DoubleArray(track.size)
-        for (i in 1 until track.size) out[i] = out[i - 1] + distanceM(track[i - 1], track[i])
+        val breaks = sectionStarts.toHashSet()
+        // The jump to the start of a new section adds no distance.
+        for (i in 1 until track.size) {
+            out[i] = out[i - 1] + if (i in breaks) 0.0 else distanceM(track[i - 1], track[i])
+        }
         return out
     }
 
@@ -62,18 +66,27 @@ object TrackMath {
      * Altitude against distance, lightly smoothed (moving average) and thinned to at most
      * [maxPoints] samples. Empty when fewer than two points have an altitude.
      */
-    fun elevationProfile(track: List<TrackPoint>, maxPoints: Int = 240, smoothWindow: Int = 5): List<ProfilePoint> {
-        val distances = cumulativeDistancesM(track)
-        val raw = track.indices.mapNotNull { i ->
-            track[i].bestAltitudeM?.takeIf { it.isFinite() }?.let { ProfilePoint(distances[i], it) }
-        }
+    fun elevationProfile(
+        track: List<TrackPoint>,
+        maxPoints: Int = 240,
+        smoothWindow: Int = 5,
+        sectionStarts: Collection<Int> = emptyList(),
+    ): List<ProfilePoint> {
+        val distances = cumulativeDistancesM(track, sectionStarts)
+        val breaks = sectionStarts.toHashSet()
+        val sectionOf = IntArray(track.size)
+        for (i in 1 until track.size) sectionOf[i] = sectionOf[i - 1] + if (i in breaks) 1 else 0
+        val indices = track.indices.filter { track[it].bestAltitudeM?.isFinite() == true }
+        val raw = indices.map { ProfilePoint(distances[it], track[it].bestAltitudeM!!) }
         if (raw.size < 2) return emptyList()
 
         val half = max(0, smoothWindow / 2)
         val smoothed = raw.indices.map { i ->
             val from = max(0, i - half)
             val to = min(raw.lastIndex, i + half)
-            ProfilePoint(raw[i].distanceM, (from..to).map { raw[it].altitudeM }.average())
+            // Smoothing never mixes altitudes from two sections.
+            val window = (from..to).filter { sectionOf[indices[it]] == sectionOf[indices[i]] }
+            ProfilePoint(raw[i].distanceM, window.map { raw[it].altitudeM }.average())
         }
         if (maxPoints < 2 || smoothed.size <= maxPoints) return smoothed
 

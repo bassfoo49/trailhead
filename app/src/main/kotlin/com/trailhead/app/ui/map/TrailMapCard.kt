@@ -80,7 +80,8 @@ private fun hasLocationPermission(context: Context): Boolean =
 @Composable
 fun TrailMapCard(
     track: List<TrackPoint>,
-    route: List<GeoPoint>,
+    /** One line per section of the route; nothing is drawn between sections. */
+    route: List<List<GeoPoint>>,
     pins: List<Waypoint>,
     fallbackTarget: GeoPoint?,
     modifier: Modifier = Modifier,
@@ -177,8 +178,8 @@ fun TrailMapCard(
         if (style == null) return@LaunchedEffect
         if (routeKey == null) {
             MapViewport.fittedRouteKey = null
-        } else if (MapViewport.fittedRouteKey != routeKey && route.size >= 2) {
-            fitCamera(m, route)
+        } else if (MapViewport.fittedRouteKey != routeKey && route.sumOf { it.size } >= 2) {
+            fitCamera(m, route.flatten())
             MapViewport.fittedRouteKey = routeKey
             centered = true
         }

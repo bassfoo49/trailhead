@@ -42,7 +42,10 @@ object RouteBuilder {
         )
     }
 
-    /** The route thinned to a few hundred points, which is plenty for a watch-sized breadcrumb. */
+    /**
+     * The route thinned to a few hundred points, which is plenty for a watch-sized breadcrumb.
+     * Carries no section breaks: the watch does not draw planned routes.
+     */
     fun forWatch(route: SavedRoute): WatchRoute {
         val geo = route.points.map { GeoPoint(it.lat, it.lon) }
         val kept = PolylineSimplifier.limitTo(geo, MAX_WATCH_POINTS, startToleranceM = 5.0)

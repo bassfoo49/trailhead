@@ -140,8 +140,8 @@ object MapOverlays {
         style.getSourceAs<GeoJsonSource>(TRACK_SOURCE)
             ?.setGeoJson(line(track.map { GeoPoint(it.latitude, it.longitude) }))
 
-    fun setRoute(style: Style, route: List<GeoPoint>) =
-        style.getSourceAs<GeoJsonSource>(ROUTE_SOURCE)?.setGeoJson(line(route))
+    fun setRoute(style: Style, sections: List<List<GeoPoint>>) =
+        style.getSourceAs<GeoJsonSource>(ROUTE_SOURCE)?.setGeoJson(lines(sections))
 
     fun setPins(style: Style, pins: List<Waypoint>) =
         style.getSourceAs<GeoJsonSource>(PINS_SOURCE)?.setGeoJson(
@@ -171,8 +171,11 @@ object MapOverlays {
 
     /** The real lines of the trail chosen in the Trails tab: every piece drawn together, or nothing. */
     fun setPreview(style: Style, lines: List<List<GeoPoint>>) {
-        val drawable = lines.filter { it.size >= 2 }
-        style.getSourceAs<GeoJsonSource>(PREVIEW_SOURCE)?.setGeoJson(
+        style.getSourceAs<GeoJsonSource>(PREVIEW_SOURCE)?.setGeoJson(lines(lines))
+    }
+
+    private fun lines(parts: List<List<GeoPoint>>): FeatureCollection =
+        parts.filter { it.size >= 2 }.let { drawable ->
             if (drawable.isEmpty()) {
                 FeatureCollection.fromFeatures(emptyList<Feature>())
             } else {
@@ -184,8 +187,7 @@ object MapOverlays {
                     )
                 )
             }
-        )
-    }
+        }
 
     /** The trail chosen in the Trails tab, or nothing. */
     fun setFocus(style: Style, point: GeoPoint?) {
