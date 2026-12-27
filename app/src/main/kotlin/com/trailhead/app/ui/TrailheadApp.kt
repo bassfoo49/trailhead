@@ -1,5 +1,6 @@
 package com.trailhead.app.ui
 
+import androidx.activity.compose.BackHandler
 import com.trailhead.app.sync.HikeMarker
 import com.trailhead.app.ui.map.PlanSession
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -68,6 +69,13 @@ fun TrailheadApp() {
     }
 
     val planning by RoutingDatabase.planning.collectAsStateWithLifecycle()
+
+    // Back goes to the home tab, then leaves the app. The home tab is Hike while a hike is running. Leaving does not
+    // stop the watch. Declared before the tabs so that anything open inside a tab gets Back first.
+    val live by PhoneRepository.live.collectAsStateWithLifecycle()
+    val hiking = live.phase == HikePhase.ACTIVE || (live.phase == HikePhase.NONE && HikeMarker.running(context))
+    val home = if (hiking) Tab.HIKE else Tab.TRAILS
+    BackHandler(enabled = tab != home) { tab = home }
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {

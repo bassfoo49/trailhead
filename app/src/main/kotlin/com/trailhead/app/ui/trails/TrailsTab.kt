@@ -1,5 +1,7 @@
 package com.trailhead.app.ui.trails
 
+import com.trailhead.app.ui.map.PlanSession
+import com.trailhead.app.routing.RoutingDatabase
 import android.Manifest
 import android.location.Location
 import android.location.LocationManager
@@ -90,7 +92,8 @@ private data class SearchArea(val label: String, val lat: Double, val lon: Doubl
 /** A trail page on the back stack, with the junction it was opened through (null when opened from a list). */
 private data class PageEntry(val trail: TrailRecord, val anchor: GeoPoint?)
 
-private const val SHOWN_AT_FIRST = 25
+/** Results shown at first, and added by each Show more. */
+private const val PAGE_SIZE = 5
 
 /**
  * Home tab. Three ways to find a trail, all answered by the offline catalog on the phone:
@@ -110,8 +113,8 @@ fun TrailsTab(onRouteFollowed: () -> Unit, onShowOnMap: () -> Unit) {
     var searchedFor by remember { mutableStateOf("") }
     var nameResults by remember { mutableStateOf<ResultsState>(ResultsState.Idle) }
     var nearby by remember { mutableStateOf<ResultsState>(ResultsState.Idle) }
-    var showAllName by remember { mutableStateOf(false) }
-    var showAllNearby by remember { mutableStateOf(false) }
+    var shownName by remember { mutableStateOf(PAGE_SIZE) }
+    var shownNearby by remember { mutableStateOf(PAGE_SIZE) }
     var includeRoads by rememberSaveable { mutableStateOf(false) }
     // The trail pages open on top of one another (a trail, then one it connects to, ...); Back pops them.
     var pageStack by remember { mutableStateOf<List<PageEntry>>(emptyList()) }
@@ -158,7 +161,7 @@ fun TrailsTab(onRouteFollowed: () -> Unit, onShowOnMap: () -> Unit) {
         nameJob = scope.launch {
             searchedFor = text
             nameResults = ResultsState.Loading
-            showAllName = false
+            shownName = PAGE_SIZE
             val result = when (val r = TrailFinder.byName(context, text, nameSearchOrigin(), includeRoads)) {
                 is Found.Ok -> ResultsState.Ready(
                     r.value.hits,
@@ -179,7 +182,7 @@ fun TrailsTab(onRouteFollowed: () -> Unit, onShowOnMap: () -> Unit) {
         nearbyJob?.cancel()
         nearbyJob = scope.launch {
             nearby = ResultsState.Loading
-            showAllNearby = false
+            shownNearby = PAGE_SIZE
             val here = center()
             val result = if (here == null) {
                 ResultsState.Failed("Could not get a location. Turn Location on, or enter a place below to look near it.")
@@ -283,7 +286,9 @@ fun TrailsTab(onRouteFollowed: () -> Unit, onShowOnMap: () -> Unit) {
     val page = pageStack.lastOrNull()
     if (page != null) {
         val reference = pageReference()
-        BackHandler { pageStack = pageStack.dropLast(1) }
+        // A full-screen planner opened from this page is on top of it and takes Back first.
+        val planning by RoutingDatabase.planning.collectAsStateWithLifecycle()
+        BackHandler(enabled = !(planning && PlanSession.fullScreen)) { pageStack = pageStack.dropLast(1) }
         TrailDetailScreen(
             trail = page.trail,
             anchor = page.anchor,
@@ -303,7 +308,10 @@ fun TrailsTab(onRouteFollowed: () -> Unit, onShowOnMap: () -> Unit) {
     ) {
         item { Text("Trails", style = MaterialTheme.typography.headlineSmall) }
 
-        item { CatalogStatus(catalogState, onRetry = { TrailCatalogs.retry(context) }) }
+        // Only shown while preparing or after a failure. The ready line is under Settings, About.
+        if (catalogState is CatalogState.Preparing || catalogState is CatalogState.Failed) {
+            item { CatalogStatus(catalogState, onRetry = { TrailCatalogs.retry(context) }) }
+        }
 
         item { PlannerSection() }
 
@@ -351,8 +359,10 @@ fun TrailsTab(onRouteFollowed: () -> Unit, onShowOnMap: () -> Unit) {
                 ResultsCard(
                     state = nameResults,
                     empty = "No trails match. Try fewer letters or another spelling.",
-                    showAll = showAllName,
-                    onShowAll = { showAllName = true },
+                    shownCount = shownName,
+                    onShowMore = { shownName += PAGE_SIZE },
+                    // The typed name stays in the box.
+                    onClear = { nameJob?.cancel(); nameResults = ResultsState.Idle },
                     onRetry = { runNameSearch(searchedFor) },
                     onCancel = { nameJob?.cancel(); nameResults = ResultsState.Idle },
                     onOpen = { openTrail(it.trail) },
@@ -384,8 +394,9 @@ fun TrailsTab(onRouteFollowed: () -> Unit, onShowOnMap: () -> Unit) {
                 ResultsCard(
                     state = nearby,
                     empty = "No trails within ${TrailFinder.RADIUS_MILES.toInt()} miles of here in the catalog.",
-                    showAll = showAllNearby,
-                    onShowAll = { showAllNearby = true },
+                    shownCount = shownNearby,
+                    onShowMore = { shownNearby += PAGE_SIZE },
+                    onClear = { cancelNearby() },
                     onRetry = ::loadNearby,
                     onCancel = ::cancelNearby,
                     onOpen = { openTrail(it.trail) },
@@ -412,15 +423,6 @@ fun TrailsTab(onRouteFollowed: () -> Unit, onShowOnMap: () -> Unit) {
 
         item { Text("Routing database", style = MaterialTheme.typography.titleMedium) }
         item { RoutingDatabaseSection() }
-
-        item {
-            Text(
-                "Trail catalog \u00A9 OpenStreetMap contributors, stored on this phone. Place lookup: OpenStreetMap Nominatim. " +
-                    "Terrain heights: Copernicus DEM via Open-Meteo.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
     }
 }
 
@@ -447,11 +449,7 @@ private fun CatalogStatus(state: CatalogState, onRetry: () -> Unit) {
                 OutlinedButton(onClick = onRetry) { Text("Try again") }
             }
         }
-        is CatalogState.Ready -> Text(
-            String.format(Locale.US, "Offline catalog: %,d trails, no internet needed to search.", state.trailCount),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        is CatalogState.Ready -> Unit
     }
 }
 
@@ -532,8 +530,9 @@ private fun SearchAreaCard(
 private fun ResultsCard(
     state: ResultsState,
     empty: String,
-    showAll: Boolean,
-    onShowAll: () -> Unit,
+    shownCount: Int,
+    onShowMore: () -> Unit,
+    onClear: () -> Unit,
     onRetry: () -> Unit,
     onCancel: () -> Unit,
     onOpen: (TrailHit) -> Unit,
@@ -556,13 +555,17 @@ private fun ResultsCard(
                         Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     if (state.hits.isEmpty()) Text(empty, style = MaterialTheme.typography.bodyMedium)
-                    val shown = if (showAll) state.hits else state.hits.take(SHOWN_AT_FIRST)
+                    val shown = state.hits.take(shownCount)
                     shown.forEachIndexed { index, hit ->
                         if (index > 0) HorizontalDivider()
                         HitRow(hit, onClick = { onOpen(hit) })
                     }
-                    if (!showAll && state.hits.size > shown.size) {
-                        OutlinedButton(onClick = onShowAll) { Text("Show ${state.hits.size - shown.size} more") }
+                    val remaining = state.hits.size - shown.size
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (remaining > 0) {
+                            OutlinedButton(onClick = onShowMore) { Text("Show ${minOf(PAGE_SIZE, remaining)} more") }
+                        }
+                        TextButton(onClick = onClear) { Text("Clear") }
                     }
                 }
             }

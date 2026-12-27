@@ -1,5 +1,29 @@
 package com.trailhead.app.ui.map
 
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.SmallFloatingActionButton
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.Role
+import com.trailhead.app.maps.MapLayer
+import com.trailhead.app.trails.LocationHelper
+import com.trailhead.core.network.TapCandidate
+import com.trailhead.core.network.distanceToPolyline
+import com.trailhead.core.network.plausibleTaps
+import org.maplibre.android.camera.CameraUpdateFactory
+import org.maplibre.android.style.layers.PropertyFactory.lineBlur
 import androidx.compose.foundation.layout.height
 import com.trailhead.core.network.PlanDraft
 import android.graphics.Color
@@ -91,6 +115,10 @@ fun PlanRouteScreen(onClose: () -> Unit, embedded: Boolean = false) {
     var segments by remember { mutableStateOf(emptyMap<String, NetworkSegment>()) }
     var hint by remember { mutableStateOf("Tap a path to start") }
     var choices by remember { mutableStateOf(emptyList<String>()) }
+    // The candidate glowing on the map while the panel is open. Never part of the route.
+    var preview by remember { mutableStateOf<String?>(null) }
+    var layer by remember { mutableStateOf(MapViewport.layer) }
+    var me by remember { mutableStateOf<GeoPoint?>(null) }
     // Numbered, so tapping the same path twice counts twice (backtracking).
     var tap by remember { mutableStateOf(Tap()) }
     var trim by remember { mutableStateOf<Trim?>(null) }
@@ -124,17 +152,43 @@ fun PlanRouteScreen(onClose: () -> Unit, embedded: Boolean = false) {
                 val ids = m.queryRenderedFeatures(
                     RectF(p.x - r, p.y - r, p.x + r, p.y + r), "net-other", "net-next", "net-blocked", "net-connector",
                 ).mapNotNull { it.getStringProperty("id") }.distinct()
+                choices = emptyList()
+                preview = null
                 tap = Tap(tap.count + 1, ids, at.latitude, at.longitude)
                 true
-            }
-            m.setStyle(Style.Builder().fromUri(MapViewport.layer.styleUri)) {
-                install(it)
-                style = it
-                moves++
             }
             map = m
         }
         onDispose { }
+    }
+
+    // Changing the base map replaces the style, so the planner's own layers are added again.
+    LaunchedEffect(map, layer) {
+        val m = map ?: return@LaunchedEffect
+        style = null
+        m.setStyle(Style.Builder().fromUri(layer.styleUri)) {
+            install(it)
+            style = it
+            moves++
+        }
+    }
+
+    // One fix, only when asked. It does not touch hike recording.
+    fun goToMe() {
+        scope.launch {
+            val here = LocationHelper.current(context)
+            val m = map
+            if (here == null || m == null) {
+                hint = "Could not get your location. Check that Location is on."
+            } else {
+                me = GeoPoint(here.latitude, here.longitude)
+                val zoom = maxOf(m.cameraPosition.zoom, MIN_ZOOM + 0.5)
+                m.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(here.latitude, here.longitude), zoom))
+            }
+        }
+    }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        if (LocationHelper.hasPermission(context)) goToMe() else hint = "Location permission is off for Trailhead."
     }
 
     LaunchedEffect(map, moves) {
@@ -191,10 +245,25 @@ fun PlanRouteScreen(onClose: () -> Unit, embedded: Boolean = false) {
                 trim = null
                 hint = if (mode == Trim.START) "Start moved" else "End moved"
             }
-        } else if (ids.size == 1) {
-            add(ids.single())
-        } else if (ids.size > 1) {
-            choices = ids
+        } else {
+            val m = map ?: return@LaunchedEffect
+            val density = context.resources.displayMetrics.density.toDouble()
+            val at = m.projection.toScreenLocation(LatLng(tap.lat, tap.lon))
+            val near = plausibleTaps(ids.mapNotNull { segments[it] }.map { segment ->
+                val line = segment.points.map { p ->
+                    val s = m.projection.toScreenLocation(LatLng(p.lat, p.lon))
+                    s.x.toDouble() to s.y.toDouble()
+                }
+                val off = distanceToPolyline(at.x.toDouble(), at.y.toDouble(), line) / density
+                TapCandidate(segment.id, off, plan.continues(segment))
+            })
+            if (near.size == 1) {
+                add(near.single().id)
+            } else if (near.size > 1) {
+                choices = near.map { it.id }
+                // Keep the tapped junction in view, since the panel takes room from the map.
+                m.animateCamera(CameraUpdateFactory.newLatLng(LatLng(tap.lat, tap.lon)))
+            }
         }
     }
 
@@ -213,30 +282,19 @@ fun PlanRouteScreen(onClose: () -> Unit, embedded: Boolean = false) {
         s.set("net-end", listOfNotNull(plan.endPoint?.let { Feature.fromGeometry(Point.fromLngLat(it.lon, it.lat)) }))
     }
 
+    LaunchedEffect(style, segments, preview) {
+        style?.set("net-glow", listOfNotNull(preview?.let { segments[it] }?.let { line(it.points, it.id) }))
+    }
+
+    LaunchedEffect(style, me) {
+        style?.set("net-me", listOfNotNull(me?.let { Feature.fromGeometry(Point.fromLngLat(it.lon, it.lat)) }))
+    }
+
     // The catalog's line is only a faint guide, and cannot be tapped.
     LaunchedEffect(style, focus) {
         style?.set("net-catalog", PlanSession.guide.ifEmpty { focus?.lines.orEmpty() }.filter { it.size >= 2 }.map { part ->
             Feature.fromGeometry(LineString.fromLngLats(part.map { Point.fromLngLat(it.lon, it.lat) }))
         })
-    }
-
-    if (choices.isNotEmpty()) {
-        AlertDialog(
-            onDismissRequest = { choices = emptyList() },
-            title = { Text("Which path?") },
-            text = {
-                Column {
-                    choices.take(6).mapNotNull { segments[it] }.forEach { s ->
-                        TextButton(onClick = { choices = emptyList(); add(s.id) }) {
-                            val next = if (plan.continues(s)) ", continues" else ""
-                            val kind = if (s.connectorSource != null) "Connector: " else ""
-                            Text("$kind${s.name ?: s.highway}, ${Fmt.miles(s.lengthM)}, access ${s.access}$next")
-                        }
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { choices = emptyList() }) { Text("Cancel") } },
-        )
     }
 
     asking?.let { (id, confirmed) ->
@@ -313,48 +371,137 @@ fun PlanRouteScreen(onClose: () -> Unit, embedded: Boolean = false) {
                 }
                 Button(enabled = plan.legs.isNotEmpty(), onClick = { naming = "My route" }) { Text("Save") }
             }
-            AndroidView(
-                factory = { mapView },
-                modifier = if (embedded) Modifier.fillMaxWidth().height(360.dp) else Modifier.weight(1f).fillMaxWidth(),
-            )
-            Column(Modifier.padding(12.dp)) {
-                Text("${Fmt.miles(plan.distanceM)}  \u00B7  $hint", style = MaterialTheme.typography.bodyMedium)
-                if (plan.legs.any { it.segment.access == "unknown" }) {
-                    Text("Includes paths whose access is not verified.", style = MaterialTheme.typography.bodySmall)
-                }
-                if (plan.legs.any { it.prohibited }) {
-                    Text(
-                        "Includes prohibited paths, shown in red.",
-                        color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall,
-                    )
-                }
-                if (plan.legs.any { it.startsSection }) {
-                    Text("Has gaps. Distance excludes them.", style = MaterialTheme.typography.bodySmall)
-                }
-                if (plan.legs.any { it.segment.connectorSource != null }) {
-                    Text("Includes an unverified connector.", style = MaterialTheme.typography.bodySmall)
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val some = plan.legs.isNotEmpty()
-                    TextButton(enabled = some, onClick = { trim = Trim.START; hint = "Tap where the route should start" }) {
-                        Text("Set start")
-                    }
-                    TextButton(enabled = some, onClick = { trim = Trim.END; hint = "Tap where the route should end" }) {
-                        Text("Set end")
-                    }
-                    TextButton(enabled = some, onClick = { trim = null; change(plan.turnBack()) }) {
-                        Text("Turn back")
+            Box(if (embedded) Modifier.fillMaxWidth().height(360.dp) else Modifier.weight(1f).fillMaxWidth()) {
+                AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize())
+                Row(Modifier.align(Alignment.TopStart).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    MapLayer.entries.forEach { option ->
+                        FilterChip(
+                            selected = layer == option,
+                            onClick = { layer = option; MapViewport.layer = option },
+                            label = { Text(option.label) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                            ),
+                        )
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val some = plan.legs.isNotEmpty()
-                    TextButton(enabled = draft.canUndo, onClick = { trim = null; PlanSession.update(context, draft.undo()) }) { Text("Undo") }
-                    TextButton(enabled = some, onClick = { change(plan.reversed()) }) { Text("Reverse") }
-                    TextButton(enabled = some, onClick = { change(RoutePlan(version)) }) { Text("Clear") }
+                SmallFloatingActionButton(
+                    onClick = {
+                        if (LocationHelper.hasPermission(context)) {
+                            goToMe()
+                        } else {
+                            permission.launch(
+                                arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+                            )
+                        }
+                    },
+                    modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
+                ) {
+                    Icon(Icons.Default.MyLocation, contentDescription = "Center on my location")
+                }
+            }
+            val candidates = choices.mapNotNull { segments[it] }
+            if (candidates.isNotEmpty()) {
+                CandidatePanel(
+                    candidates = candidates,
+                    selected = preview,
+                    continues = { plan.continues(it) },
+                    from = GeoPoint(tap.lat, tap.lon),
+                    onSelect = { preview = it },
+                    onAdd = { id -> choices = emptyList(); preview = null; add(id) },
+                    onCancel = { choices = emptyList(); preview = null },
+                )
+            } else {
+                Column(Modifier.padding(12.dp)) {
+                    Text("${Fmt.miles(plan.distanceM)}  \u00B7  $hint", style = MaterialTheme.typography.bodyMedium)
+                    if (plan.legs.any { it.segment.access == "unknown" }) {
+                        Text("Includes paths whose access is not verified.", style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (plan.legs.any { it.prohibited }) {
+                        Text(
+                            "Includes prohibited paths, shown in red.",
+                            color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    if (plan.legs.any { it.startsSection }) {
+                        Text("Has gaps. Distance excludes them.", style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (plan.legs.any { it.segment.connectorSource != null }) {
+                        Text("Includes an unverified connector.", style = MaterialTheme.typography.bodySmall)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val some = plan.legs.isNotEmpty()
+                        TextButton(enabled = some, onClick = { trim = Trim.START; hint = "Tap where the route should start" }) {
+                            Text("Set start")
+                        }
+                        TextButton(enabled = some, onClick = { trim = Trim.END; hint = "Tap where the route should end" }) {
+                            Text("Set end")
+                        }
+                        TextButton(enabled = some, onClick = { trim = null; change(plan.turnBack()) }) {
+                            Text("Turn back")
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val some = plan.legs.isNotEmpty()
+                        TextButton(enabled = draft.canUndo, onClick = { trim = null; PlanSession.update(context, draft.undo()) }) { Text("Undo") }
+                        TextButton(enabled = some, onClick = { change(plan.reversed()) }) { Text("Reverse") }
+                        TextButton(enabled = some, onClick = { change(RoutePlan(version)) }) { Text("Clear") }
+                    }
                 }
             }
         }
     }
+}
+
+/** Asks which of several close paths was meant, without covering the map. */
+@Composable
+private fun CandidatePanel(
+    candidates: List<NetworkSegment>,
+    selected: String?,
+    continues: (NetworkSegment) -> Boolean,
+    from: GeoPoint,
+    onSelect: (String) -> Unit,
+    onAdd: (String) -> Unit,
+    onCancel: () -> Unit,
+) {
+    BackHandler(onBack = onCancel)
+    Column(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
+        Text("Which path? Tap one to see it glow.", style = MaterialTheme.typography.titleSmall)
+        Column(Modifier.heightIn(max = 180.dp).verticalScroll(rememberScrollState())) {
+            candidates.forEachIndexed { i, s ->
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        .selectable(selected = selected == s.id, role = Role.RadioButton, onClick = { onSelect(s.id) }),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RadioButton(selected = selected == s.id, onClick = null)
+                    val kind = if (s.connectorSource != null) "Connector: " else ""
+                    val next = if (continues(s)) ", continues" else ""
+                    Text(
+                        "${i + 1}. $kind${s.name ?: s.highway}, heads ${heading(from, s)}, " +
+                            "${Fmt.miles(s.lengthM)}, access ${s.access}$next",
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(start = 8.dp),
+                    )
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            TextButton(onClick = onCancel) { Text("Cancel") }
+            val ready = candidates.any { it.id == selected }
+            Button(enabled = ready, onClick = { selected?.let(onAdd) }) { Text("Add") }
+        }
+    }
+}
+
+/** Which way a path leaves the tapped spot, to tell apart paths with the same name. */
+private fun heading(from: GeoPoint, segment: NetworkSegment): String {
+    fun east(p: RoutePoint) = (p.lon - from.lon) * kotlin.math.cos(Math.toRadians(from.lat))
+    fun north(p: RoutePoint) = p.lat - from.lat
+    val far = segment.points.maxBy { east(it) * east(it) + north(it) * north(it) }
+    val degrees = Math.toDegrees(kotlin.math.atan2(east(far), north(far)))
+    val names = listOf("north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest")
+    return names[Math.floorMod(Math.round(degrees / 45.0).toInt(), 8)]
 }
 
 private data class Tap(
@@ -382,6 +529,12 @@ private fun install(style: Style) {
         style.addLayer(layer)
     }
     layer("net-catalog", "#D81B60", 7f, opacity = 0.3f)
+    // A soft halo under the paths, for the candidate being previewed.
+    style.addSource(GeoJsonSource("net-glow-src"))
+    style.addLayer(
+        LineLayer("net-glow", "net-glow-src")
+            .withProperties(lineColor(Color.parseColor("#FFD600")), lineWidth(20f), lineBlur(8f), lineOpacity(0.9f))
+    )
     layer("net-other", "#5E35B1", 3f)
     layer("net-blocked", "#E53935", 3f, dashed = true)
     layer("net-next", "#00C853", 5f)
@@ -396,6 +549,15 @@ private fun install(style: Style) {
             org.maplibre.android.style.layers.PropertyFactory.circleRadius(7f),
             org.maplibre.android.style.layers.PropertyFactory.circleStrokeColor(Color.WHITE),
             org.maplibre.android.style.layers.PropertyFactory.circleStrokeWidth(2f),
+        )
+    )
+    style.addSource(GeoJsonSource("net-me-src"))
+    style.addLayer(
+        org.maplibre.android.style.layers.CircleLayer("net-me", "net-me-src").withProperties(
+            org.maplibre.android.style.layers.PropertyFactory.circleColor(Color.parseColor("#1E88E5")),
+            org.maplibre.android.style.layers.PropertyFactory.circleRadius(7f),
+            org.maplibre.android.style.layers.PropertyFactory.circleStrokeColor(Color.WHITE),
+            org.maplibre.android.style.layers.PropertyFactory.circleStrokeWidth(3f),
         )
     )
 }

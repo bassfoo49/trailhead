@@ -24,6 +24,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.trailhead.app.catalog.CatalogState
+import com.trailhead.app.catalog.TrailCatalogs
 import com.trailhead.app.maps.OfflineMaps
 import com.trailhead.app.ui.common.ComingSoonCard
 import com.trailhead.app.ui.trails.baseMapMessage
@@ -57,6 +59,7 @@ fun SettingsTab() {
                 listOf("Units", "Maximum heart rate for your zones"),
             )
         }
+        item { AboutCard() }
     }
 }
 
@@ -130,6 +133,30 @@ private fun MapStorageCard() {
             }
             OutlinedButton(onClick = { confirm = StorageAction.CLEAR_CACHE }) { Text("Clear map cache") }
             OutlinedButton(onClick = { confirm = StorageAction.DELETE_ALL }, enabled = packs.isNotEmpty()) { Text("Delete all offline maps") }
+        }
+    }
+}
+
+/** Data credits. The maps also keep their own credit button. */
+@Composable
+private fun AboutCard() {
+    val catalog by TrailCatalogs.state.collectAsStateWithLifecycle()
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("About", style = MaterialTheme.typography.titleMedium)
+            (catalog as? CatalogState.Ready)?.let {
+                Text(
+                    String.format(Locale.US, "Offline catalog: %,d trails, no internet needed to search.", it.trailCount),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+            listOf(
+                "Trail catalog \u00A9 OpenStreetMap contributors, stored on this phone.",
+                "Route planning network \u00A9 OpenStreetMap contributors.",
+                "Place lookup: OpenStreetMap Nominatim.",
+                "Terrain heights: Copernicus DEM via Open-Meteo.",
+                "Base maps: USGS The National Map.",
+            ).forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
         }
     }
 }
