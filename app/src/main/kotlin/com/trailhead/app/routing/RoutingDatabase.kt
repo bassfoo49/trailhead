@@ -3,6 +3,7 @@ package com.trailhead.app.routing
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.driver.bundled.SQLITE_OPEN_READONLY
 import com.trailhead.core.geo.MapArea
@@ -42,36 +43,42 @@ object RoutingDatabase {
         val manifest = _status.value.installed ?: return emptyList()
         val db = BundledSQLiteDriver().open(installer(context).fileFor(manifest).path, SQLITE_OPEN_READONLY)
         try {
-            return db.prepare(
-                "SELECT s.segment_id, s.way_id, s.from_node, s.to_node, s.length_m, s.coords, " +
-                    "s.access_status, s.highway, s.name, s.foot_oneway " +
-                    "FROM segment_rtree r JOIN segment_key k ON k.key = r.key " +
-                    "JOIN segment s ON s.segment_id = k.segment_id " +
-                    "WHERE r.max_lat >= ? AND r.min_lat <= ? AND r.max_lon >= ? AND r.min_lon <= ? LIMIT ?"
-            ).use { q ->
-                q.bindDouble(1, area.south)
-                q.bindDouble(2, area.north)
-                q.bindDouble(3, area.west)
-                q.bindDouble(4, area.east)
-                q.bindLong(5, limit.toLong())
-                buildList {
-                    while (q.step()) {
-                        add(
-                            NetworkSegment(
-                                id = q.getText(0), wayId = q.getLong(1), fromNode = q.getLong(2), toNode = q.getLong(3),
-                                lengthM = q.getDouble(4), points = decodeCoordinates(q.getBlob(5)),
-                                access = q.getText(6), highway = q.getText(7),
-                                name = if (q.isNull(8)) null else q.getText(8),
-                                footOneway = if (q.isNull(9)) null else q.getText(9),
-                            )
-                        )
-                    }
-                }
-            }
+            val main = db.query("segment", "NULL", area, limit)
+            // Schema 1 databases have no connector table.
+            return if (manifest.schemaVersion < 2) main else main + db.query("connector", "s.source", area, limit)
         } finally {
             db.close()
         }
     }
+
+    private fun SQLiteConnection.query(table: String, source: String, area: MapArea, limit: Int): List<NetworkSegment> =
+        prepare(
+            "SELECT s.segment_id, s.way_id, s.from_node, s.to_node, s.length_m, s.coords, " +
+                "s.access_status, s.highway, s.name, s.foot_oneway, $source " +
+                "FROM segment_rtree r JOIN segment_key k ON k.key = r.key " +
+                "JOIN $table s ON s.segment_id = k.segment_id " +
+                "WHERE r.max_lat >= ? AND r.min_lat <= ? AND r.max_lon >= ? AND r.min_lon <= ? LIMIT ?"
+        ).use { q ->
+            q.bindDouble(1, area.south)
+            q.bindDouble(2, area.north)
+            q.bindDouble(3, area.west)
+            q.bindDouble(4, area.east)
+            q.bindLong(5, limit.toLong())
+            buildList {
+                while (q.step()) {
+                    add(
+                        NetworkSegment(
+                            id = q.getText(0), wayId = q.getLong(1), fromNode = q.getLong(2), toNode = q.getLong(3),
+                            lengthM = q.getDouble(4), points = decodeCoordinates(q.getBlob(5)),
+                            access = q.getText(6), highway = q.getText(7),
+                            name = if (q.isNull(8)) null else q.getText(8),
+                            footOneway = if (q.isNull(9)) null else q.getText(9),
+                            connectorSource = if (q.isNull(10)) null else q.getText(10),
+                        )
+                    )
+                }
+            }
+        }
 
     // Its own scope, so leaving the screen does not abandon an import.
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)

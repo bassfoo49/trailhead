@@ -44,6 +44,38 @@ class BuildRuntimeTest(unittest.TestCase):
             with self.assertRaises(FileExistsError):
                 build_runtime.build(source, Path(tmp) / "out", "WA", "v1")
 
+    def test_only_approved_connectors_are_included(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source, connector = Path(tmp) / "network.sqlite", Path(tmp) / "connector.sqlite"
+            make_source(source)
+            db = sqlite3.connect(connector)
+            db.executescript(
+                "CREATE TABLE meta(key TEXT, value TEXT);"
+                "CREATE TABLE way(way_id INTEGER, excluded_reason TEXT, tags TEXT);"
+                "CREATE TABLE segment(segment_id TEXT, way_id INTEGER, seq INTEGER, from_node INTEGER, "
+                "to_node INTEGER, length_m REAL, coords BLOB, highway TEXT, access_status TEXT);")
+            db.execute("INSERT INTO meta VALUES('database_sha256',?)", (build_runtime.file_sha256(source),))
+            coords = pack_coords([(450010000, -1219990000), (450020000, -1219980000)])
+            for way in (7, 8):
+                db.execute("INSERT INTO way VALUES(?,'service','{}')", (way,))
+                db.execute("INSERT INTO segment VALUES(?,?,0,2,3,135.0,?,'service','unknown')",
+                           (f"{way}:0", way, coords))
+            db.commit()
+            db.close()
+
+            def ids(name, **options):
+                target, manifest = build_runtime.build(source, Path(tmp) / name, "WA", "v", **options)
+                out = sqlite3.connect(target)
+                found = [r[0] for r in out.execute("SELECT segment_id FROM connector")]
+                out.close()
+                self.assertEqual(len(found), json.loads(manifest.read_text())["connectorCount"])
+                return found
+
+            self.assertEqual([], ids("none", connector=connector))
+            self.assertEqual(["connector:7:0"], ids("one", connector=connector, approve=[7]))
+            with self.assertRaises(ValueError):
+                ids("missing", connector=connector, approve=[9])
+
 
 if __name__ == "__main__":
     unittest.main()

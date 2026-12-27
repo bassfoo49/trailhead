@@ -18,6 +18,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.trailhead.app.routing.RoutingDatabase
+import com.trailhead.app.ui.map.PlanGuide
 
 /** Manual import of the routing database prepared on a computer. */
 @Composable
@@ -37,7 +38,10 @@ fun RoutingDatabaseSection() {
             )
             status.message?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
             if (status.installed != null) {
-                OutlinedButton(enabled = !status.busy, onClick = { RoutingDatabase.setPlanning(true) }) {
+                OutlinedButton(enabled = !status.busy, onClick = {
+                    PlanGuide.lines = emptyList()
+                    RoutingDatabase.setPlanning(true)
+                }) {
                     Text("Plan a route")
                 }
             }

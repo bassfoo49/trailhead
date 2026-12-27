@@ -301,6 +301,9 @@ private fun FollowingCard(route: SavedRoute, onChange: () -> Unit, onStop: () ->
                     color = MaterialTheme.colorScheme.error,
                 )
             }
+            if (route.segments.any { it.connectorSource != null }) {
+                Text("Includes a reviewed connector that has not been verified on the ground.")
+            }
             if (route.hasGaps) {
                 Text("This route has gaps. No path is shown between its sections, and distance excludes them.")
             }

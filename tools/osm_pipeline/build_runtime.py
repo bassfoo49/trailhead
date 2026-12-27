@@ -12,13 +12,49 @@ import shutil
 import sqlite3
 from pathlib import Path
 
+import rules
 from network import unpack_coords
 
 MANIFEST_FORMAT = 1
-RUNTIME_SCHEMA = 1
+RUNTIME_SCHEMA = 2
+COLUMNS = ("segment_id, way_id, from_node, to_node, length_m, coords, access_status, highway")
 
 
-def build(source, out_dir, state, version):
+def file_sha256(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def approved_connectors(source, connector, approve):
+    """Rows for the individually approved ways only. Nothing is included by default."""
+    if not approve:
+        return []
+    if not connector:
+        raise ValueError("--approve needs --connector")
+    db = sqlite3.connect(Path(connector).resolve().as_uri() + "?mode=ro", uri=True)
+    try:
+        built_for = db.execute("SELECT value FROM meta WHERE key='database_sha256'").fetchone()
+        if not built_for or built_for[0] != file_sha256(source):
+            raise ValueError("the connector layer was built against a different network database")
+        rows = []
+        for way_id in sorted(set(approve)):
+            way = db.execute("SELECT tags, excluded_reason FROM way WHERE way_id=?", (way_id,)).fetchone()
+            if not way:
+                raise ValueError(f"way {way_id} is not in the connector layer")
+            tags = json.loads(way[0])
+            label = f"Reviewed connector, OSM way {way_id} (excluded from the network: {way[1]})"
+            for r in db.execute(f"SELECT {COLUMNS} FROM segment WHERE way_id=? ORDER BY seq", (way_id,)):
+                rows.append(("connector:" + r[0], *r[1:], tags.get("name"), tags.get("surface"),
+                             rules.foot_oneway(tags), label))
+        return rows
+    finally:
+        db.close()
+
+
+def build(source, out_dir, state, version, connector=None, approve=()):
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     name = f"{state.lower()}-routing-{version}"
@@ -26,6 +62,7 @@ def build(source, out_dir, state, version):
     if target.exists() or manifest_path.exists():
         raise FileExistsError(f"{name} already exists in {out_dir}")
 
+    connectors = approved_connectors(source, connector, approve)
     shutil.copyfile(source, target)
     db = sqlite3.connect(target)
     try:
@@ -42,6 +79,15 @@ def build(source, out_dir, state, version):
                               "minLon": box[2], "maxLon": box[3]}
         if not count:
             raise ValueError("the source has no segments")
+        db.execute("CREATE TABLE connector(segment_id TEXT PRIMARY KEY, way_id INTEGER, from_node INTEGER, "
+                   "to_node INTEGER, length_m REAL, coords BLOB, access_status TEXT, highway TEXT, name TEXT, "
+                   "surface TEXT, foot_oneway TEXT, source TEXT NOT NULL)")
+        for key, row in enumerate(connectors, count + 1):
+            db.execute("INSERT INTO connector VALUES(?,?,?,?,?,?,?,?,?,?,?,?)", row)
+            lats, lons = zip(*unpack_coords(row[5]))
+            db.execute("INSERT INTO segment_key VALUES(?,?)", (key, row[0]))
+            db.execute("INSERT INTO segment_rtree VALUES(?,?,?,?,?)",
+                       (key, min(lats) / 1e7, max(lats) / 1e7, min(lons) / 1e7, max(lons) / 1e7))
         db.executemany("INSERT OR REPLACE INTO meta VALUES(?,?)", [
             ("runtime_schema_version", str(RUNTIME_SCHEMA)), ("state", state), ("database_version", version)])
         db.commit()
@@ -53,13 +99,10 @@ def build(source, out_dir, state, version):
         raise
     db.close()
 
-    digest = hashlib.sha256()
-    with open(target, "rb") as f:
-        for block in iter(lambda: f.read(1 << 20), b""):
-            digest.update(block)
     manifest = {"format": MANIFEST_FORMAT, "state": state, "databaseVersion": version,
                 "schemaVersion": RUNTIME_SCHEMA, "sizeBytes": target.stat().st_size,
-                "sha256": digest.hexdigest(), "segmentCount": count, "probe": probe}
+                "sha256": file_sha256(target), "segmentCount": count, "probe": probe,
+                "connectorCount": len(connectors)}
     manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     return target, manifest_path
 
@@ -70,5 +113,8 @@ if __name__ == "__main__":
     parser.add_argument("--state", required=True)
     parser.add_argument("--version", required=True)
     parser.add_argument("--out", required=True)
+    parser.add_argument("--connector", help="connector.sqlite from connectors/build_connector.py")
+    parser.add_argument("--approve", type=int, action="append", default=[], metavar="WAY_ID",
+                        help="include this reviewed connector way; repeat for more")
     args = parser.parse_args()
-    print(*build(args.source, args.out, args.state, args.version), sep="\n")
+    print(*build(args.source, args.out, args.state, args.version, args.connector, args.approve), sep="\n")

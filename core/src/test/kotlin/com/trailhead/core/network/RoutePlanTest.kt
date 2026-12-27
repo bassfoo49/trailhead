@@ -73,6 +73,37 @@ class RoutePlanTest {
         assertEquals(null, empty.toSavedRoute("id", "n", 0))
     }
 
+    @Test fun trimsBothEndsWithoutInventingGeometry() {
+        val plan = empty.with(segment(1, 2)).startAt(25.0)!!.endAt(75.0)!!
+        assertEquals(50.0, plan.distanceM, 0.01)
+        assertEquals(listOf(45.00125, 45.00175), plan.points().map { Math.round(it.lat * 1e5) / 1e5 })
+        assertEquals(null, plan.legs.single().endNode)
+        assertEquals(null, plan.endAt(10.0))
+    }
+
+    @Test fun partwayIsNotAJunction() {
+        val plan = empty.with(segment(1, 2)).endAt(50.0)!!
+        assertEquals(needs(Confirm.DISCONNECTED), plan.add(segment(2, 3)))
+        val onward = (plan.add(segment(1, 2), tapM = 80.0) as AddResult.Added).plan
+        assertEquals(2L, onward.legs.last().endNode)
+        assertEquals(100.0, plan.turnBack().distanceM, 0.01)
+        assertEquals(1L, plan.turnBack().legs.last().endNode)
+    }
+
+    @Test fun connectorsNeedTheirOwnAgreement() {
+        val connector = segment(2, 3).copy(connectorSource = "way 1")
+        val plan = empty.with(segment(1, 2))
+        assertEquals(needs(Confirm.CONNECTOR), plan.add(connector))
+        val added = (plan.add(connector, setOf(Confirm.CONNECTOR)) as AddResult.Added).plan
+        assertEquals("way 1", added.toSavedRoute("i", "n", 0)!!.segments.last().connectorSource)
+    }
+
+    @Test fun locatesATap() {
+        val (m, off) = segment(1, 2).locate(45.00125, -122.0)
+        assertEquals(25.0, m, 0.5)
+        assertEquals(0.0, off, 0.5)
+    }
+
     @Test fun decodesDatabaseCoordinates() {
         val blob = ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN).putInt(450000000).putInt(-1220000000).array()
         assertEquals(listOf(RoutePoint(45.0, -122.0)), decodeCoordinates(blob))

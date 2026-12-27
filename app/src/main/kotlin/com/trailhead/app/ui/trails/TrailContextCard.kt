@@ -25,6 +25,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.trailhead.app.routing.RoutingDatabase
+import com.trailhead.app.ui.map.PlanGuide
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -73,7 +80,18 @@ fun TrailContextCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            TrailContextCanvas(context, focusUid, onFocusChange, Modifier.fillMaxWidth().height(240.dp))
+            var expanded by rememberSaveable { mutableStateOf(false) }
+            ContextMap(context, focusUid, onFocusChange, Modifier.fillMaxWidth().height(if (expanded) 480.dp else 240.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "Smaller map" else "Larger map") }
+                val database by RoutingDatabase.status.collectAsStateWithLifecycle()
+                if (database.installed != null) {
+                    OutlinedButton(onClick = {
+                        PlanGuide.lines = context.trails.firstOrNull { it.role == ContextRole.SELECTED }?.lines.orEmpty()
+                        RoutingDatabase.setPlanning(true)
+                    }) { Text("Plan here") }
+                }
+            }
             Legend(context, focusUid, onFocusChange)
             if (context.moreSecondRing > 0) Note("+${context.moreSecondRing} more second-ring trails are not drawn.")
             if (context.moreNearby > 0) Note("${context.moreNearby} more nearby trails are not drawn.")

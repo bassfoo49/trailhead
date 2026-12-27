@@ -35,6 +35,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.trailhead.app.routes.RouteRepository
 import com.trailhead.app.routing.RoutingDatabase
 import com.trailhead.app.ui.common.Fmt
+import com.trailhead.core.geo.GeoPoint
 import com.trailhead.core.geo.MapArea
 import com.trailhead.core.model.RoutePoint
 import com.trailhead.core.network.AddResult
@@ -70,6 +71,13 @@ private object PlanSession {
     var plan by mutableStateOf<RoutePlan?>(null)
 }
 
+/** A trail to start planning from: drawn faintly and used to place the map. */
+object PlanGuide {
+    var lines: List<List<GeoPoint>> = emptyList()
+}
+
+private enum class Trim { START, END }
+
 /** Plan mode: tap connected segments of the network to build a route. */
 @Composable
 fun PlanRouteScreen(onClose: () -> Unit) {
@@ -88,7 +96,8 @@ fun PlanRouteScreen(onClose: () -> Unit) {
     var hint by remember { mutableStateOf("Tap a path to start") }
     var choices by remember { mutableStateOf(emptyList<String>()) }
     // Numbered, so tapping the same path twice counts twice (backtracking).
-    var tap by remember { mutableStateOf(0 to emptyList<String>()) }
+    var tap by remember { mutableStateOf(Tap()) }
+    var trim by remember { mutableStateOf<Trim?>(null) }
     var asking by remember { mutableStateOf<Pair<String, Set<Confirm>>?>(null) }
     var naming by remember { mutableStateOf<String?>(null) }
 
@@ -96,8 +105,10 @@ fun PlanRouteScreen(onClose: () -> Unit) {
 
     DisposableEffect(mapView) {
         mapView.getMapAsync { m ->
+            val guide = PlanGuide.lines.firstOrNull()?.firstOrNull()
             val f = MapFocus.current.value
             m.cameraPosition = when {
+                guide != null -> CameraPosition.Builder().target(LatLng(guide.lat, guide.lon)).zoom(MIN_ZOOM + 0.5).build()
                 f != null -> CameraPosition.Builder().target(LatLng(f.lat, f.lon)).zoom(MIN_ZOOM + 0.5).build()
                 else -> MapViewport.camera
                     ?: CameraPosition.Builder().target(LatLng(47.3, -120.5)).zoom(6.0).build()
@@ -107,9 +118,9 @@ fun PlanRouteScreen(onClose: () -> Unit) {
                 val p = m.projection.toScreenLocation(at)
                 val r = 24f * context.resources.displayMetrics.density / 2
                 val ids = m.queryRenderedFeatures(
-                    RectF(p.x - r, p.y - r, p.x + r, p.y + r), "net-other", "net-next", "net-blocked",
+                    RectF(p.x - r, p.y - r, p.x + r, p.y + r), "net-other", "net-next", "net-blocked", "net-connector",
                 ).mapNotNull { it.getStringProperty("id") }.distinct()
-                tap = tap.first + 1 to ids
+                tap = Tap(tap.count + 1, ids, at.latitude, at.longitude)
                 true
             }
             m.setStyle(Style.Builder().fromUri(MapViewport.layer.styleUri)) {
@@ -146,7 +157,8 @@ fun PlanRouteScreen(onClose: () -> Unit) {
 
     fun add(id: String, confirmed: Set<Confirm> = emptySet()) {
         val segment = segments[id] ?: return
-        when (val result = plan.add(segment, confirmed)) {
+        val tapM = segment.locate(tap.lat, tap.lon).first
+        when (val result = plan.add(segment, confirmed, tapM)) {
             is AddResult.NeedsConfirmation -> asking = id to confirmed
             is AddResult.Added -> {
                 PlanSession.plan = result.plan
@@ -160,13 +172,33 @@ fun PlanRouteScreen(onClose: () -> Unit) {
 
     // A tap on one path adds it; a tap near several asks which.
     LaunchedEffect(tap) {
-        val ids = tap.second
-        if (ids.size == 1) add(ids.single()) else if (ids.size > 1) choices = ids
+        val ids = tap.ids
+        val mode = trim
+        if (tap.count == 0) return@LaunchedEffect
+        if (mode != null) {
+            // Only the first or last stretch of the route can be trimmed.
+            val leg = if (mode == Trim.START) plan.legs.firstOrNull() else plan.legs.lastOrNull()
+            val (m, offM) = leg?.segment?.locate(tap.lat, tap.lon) ?: return@LaunchedEffect
+            val moved = if (offM > 60.0) null else if (mode == Trim.START) plan.startAt(m) else plan.endAt(m)
+            if (moved == null) {
+                hint = "Tap on the ${if (mode == Trim.START) "first" else "last"} stretch of your route"
+            } else {
+                PlanSession.plan = moved
+                trim = null
+                hint = if (mode == Trim.START) "Start moved" else "End moved"
+            }
+        } else if (ids.size == 1) {
+            add(ids.single())
+        } else if (ids.size > 1) {
+            choices = ids
+        }
     }
 
     LaunchedEffect(style, segments, plan) {
         val s = style ?: return@LaunchedEffect
-        val (blocked, open) = segments.values.partition { it.access != "allowed" && it.access != "unknown" }
+        val (connectors, mapped) = segments.values.partition { it.connectorSource != null }
+        val (blocked, open) = mapped.partition { it.access != "allowed" && it.access != "unknown" }
+        s.set("net-connector", connectors.map { line(it.points, it.id) })
         val (next, other) = open.partition { plan.continues(it) }
         s.set("net-other", other.map { line(it.points, it.id) })
         s.set("net-next", next.map { line(it.points, it.id) })
@@ -179,7 +211,7 @@ fun PlanRouteScreen(onClose: () -> Unit) {
 
     // The catalog's line is only a faint guide, and cannot be tapped.
     LaunchedEffect(style, focus) {
-        style?.set("net-catalog", focus?.lines.orEmpty().filter { it.size >= 2 }.map { part ->
+        style?.set("net-catalog", PlanGuide.lines.ifEmpty { focus?.lines.orEmpty() }.filter { it.size >= 2 }.map { part ->
             Feature.fromGeometry(LineString.fromLngLats(part.map { Point.fromLngLat(it.lon, it.lat) }))
         })
     }
@@ -193,7 +225,8 @@ fun PlanRouteScreen(onClose: () -> Unit) {
                     choices.take(6).mapNotNull { segments[it] }.forEach { s ->
                         TextButton(onClick = { choices = emptyList(); add(s.id) }) {
                             val next = if (plan.continues(s)) ", continues" else ""
-                            Text("${s.name ?: s.highway}, ${Fmt.miles(s.lengthM)}, access ${s.access}$next")
+                            val kind = if (s.connectorSource != null) "Connector: " else ""
+                            Text("$kind${s.name ?: s.highway}, ${Fmt.miles(s.lengthM)}, access ${s.access}$next")
                         }
                     }
                 }
@@ -217,6 +250,12 @@ fun PlanRouteScreen(onClose: () -> Unit) {
                     "Access is ${segment.access}",
                     "Use of this path is limited. Check the rules before you go.",
                     "Include this path",
+                )
+                Confirm.CONNECTOR -> Triple(
+                    "Unverified connector",
+                    "${segment.connectorSource}. It was reviewed for the map but has not been verified on the ground. " +
+                        "Access is ${segment.access}, which is not permission.",
+                    "Include connector",
                 )
                 Confirm.DISCONNECTED -> Triple(
                     "Not connected",
@@ -280,6 +319,21 @@ fun PlanRouteScreen(onClose: () -> Unit) {
                 if (plan.legs.any { it.startsSection }) {
                     Text("Has gaps. Distance excludes them.", style = MaterialTheme.typography.bodySmall)
                 }
+                if (plan.legs.any { it.segment.connectorSource != null }) {
+                    Text("Includes an unverified connector.", style = MaterialTheme.typography.bodySmall)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val some = plan.legs.isNotEmpty()
+                    TextButton(enabled = some, onClick = { trim = Trim.START; hint = "Tap where the route should start" }) {
+                        Text("Set start")
+                    }
+                    TextButton(enabled = some, onClick = { trim = Trim.END; hint = "Tap where the route should end" }) {
+                        Text("Set end")
+                    }
+                    TextButton(enabled = some, onClick = { trim = null; PlanSession.plan = plan.turnBack() }) {
+                        Text("Turn back")
+                    }
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     val some = plan.legs.isNotEmpty()
                     TextButton(enabled = some, onClick = { PlanSession.plan = plan.undo() }) { Text("Undo") }
@@ -290,6 +344,13 @@ fun PlanRouteScreen(onClose: () -> Unit) {
         }
     }
 }
+
+private data class Tap(
+    val count: Int = 0,
+    val ids: List<String> = emptyList(),
+    val lat: Double = 0.0,
+    val lon: Double = 0.0,
+)
 
 private fun line(points: List<RoutePoint>, id: String): Feature =
     Feature.fromGeometry(LineString.fromLngLats(points.map { Point.fromLngLat(it.lon, it.lat) }))
@@ -312,6 +373,7 @@ private fun install(style: Style) {
     layer("net-other", "#5E35B1", 3f)
     layer("net-blocked", "#E53935", 3f, dashed = true)
     layer("net-next", "#00C853", 5f)
+    layer("net-connector", "#00ACC1", 5f, dashed = true)
     layer("net-plan", "#FF9800", 6f)
     layer("net-prohibited", "#E53935", 6f)
     // The dot marks the active end of the route.

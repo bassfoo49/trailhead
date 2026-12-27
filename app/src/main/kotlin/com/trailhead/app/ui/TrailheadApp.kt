@@ -66,11 +66,6 @@ fun TrailheadApp() {
     }
 
     val planning by RoutingDatabase.planning.collectAsStateWithLifecycle()
-    if (planning) {
-        PlanRouteScreen(onClose = { RoutingDatabase.setPlanning(false) })
-        return
-    }
-
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
@@ -97,4 +92,6 @@ fun TrailheadApp() {
             }
         }
     }
+    // Drawn over the app, so the page underneath is still there when planning closes.
+    if (planning) PlanRouteScreen(onClose = { RoutingDatabase.setPlanning(false) })
 }
