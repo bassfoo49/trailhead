@@ -36,7 +36,7 @@ fun RoutingDatabaseSection() {
             )
             status.message?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
             val planning by RoutingDatabase.planning.collectAsStateWithLifecycle()
-            if (planning) Text("Close the planner to import.", style = MaterialTheme.typography.bodySmall)
+            if (planning) Text("Close the planner on the Trails tab to import.", style = MaterialTheme.typography.bodySmall)
             Button(enabled = !status.busy && !planning, onClick = { picker.launch(arrayOf("*/*")) }) { Text("Import database") }
         }
     }

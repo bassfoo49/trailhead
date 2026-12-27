@@ -329,7 +329,7 @@ fun TrailMapCard(
             onStart = { name, layers ->
                 downloadArea = null
                 scope.launch { layers.forEach { OfflineMaps.startDownload(context, name, it, area) } }
-                Toast.makeText(context, "Downloading. Keep the app open; progress is under Trails > Offline maps.", Toast.LENGTH_LONG).show()
+                Toast.makeText(context, "Downloading. Keep the app open; progress is under Settings > Offline maps.", Toast.LENGTH_LONG).show()
             },
         )
     }

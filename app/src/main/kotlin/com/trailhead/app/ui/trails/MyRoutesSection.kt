@@ -81,6 +81,7 @@ fun MyRoutesSection(onFollowed: () -> Unit) {
 
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            PlannerSection()
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = if (routes.isEmpty()) "No routes yet" else "${routes.size} route${if (routes.size == 1) "" else "s"}",

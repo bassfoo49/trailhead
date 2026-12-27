@@ -28,13 +28,14 @@ import com.trailhead.app.catalog.CatalogState
 import com.trailhead.app.catalog.TrailCatalogs
 import com.trailhead.app.maps.OfflineMaps
 import com.trailhead.app.ui.common.ComingSoonCard
-import com.trailhead.app.ui.trails.baseMapMessage
+import com.trailhead.app.ui.trails.OfflineMapsSection
+import com.trailhead.app.ui.trails.RoutingDatabaseSection
 import kotlinx.coroutines.launch
 import java.util.Locale
 
 private enum class StorageAction { CLEAR_CACHE, DELETE_ALL }
 
-/** Tab 4: map storage now; safety and preference settings are built in a later step. */
+/** Tab 4: maps, the routing database and credits now; safety and preference settings are built in a later step. */
 @Composable
 fun SettingsTab() {
     LazyColumn(
@@ -42,6 +43,10 @@ fun SettingsTab() {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item { Text("Settings", style = MaterialTheme.typography.headlineSmall) }
+        item { Text("Offline maps", style = MaterialTheme.typography.titleMedium) }
+        item { OfflineMapsSection() }
+        item { Text("Routing database", style = MaterialTheme.typography.titleMedium) }
+        item { RoutingDatabaseSection() }
         item { MapStorageCard() }
         item {
             ComingSoonCard(
@@ -69,7 +74,6 @@ private fun MapStorageCard() {
     val scope = rememberCoroutineScope()
     val allPacks by OfflineMaps.packs.collectAsStateWithLifecycle()
     val packs = allPacks.filter { !it.isBase } // the basic map is never counted, cleared or deleted here
-    val base = allPacks.firstOrNull { it.isBase }
     var confirm by remember { mutableStateOf<StorageAction?>(null) }
 
     LaunchedEffect(Unit) { OfflineMaps.refresh(context) }
@@ -115,22 +119,6 @@ private fun MapStorageCard() {
                     "Clearing the cache removes those; downloaded areas are not affected.",
                 style = MaterialTheme.typography.bodyMedium,
             )
-            Text(
-                text = when {
-                    base == null -> "Basic US map: not downloaded yet"
-                    base.complete -> "Basic US map: ready, always kept"
-                    else -> "Basic US map: downloading ${(base.fraction * 100).toInt()}%"
-                },
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            if (base == null || !base.complete) {
-                OutlinedButton(onClick = {
-                    scope.launch {
-                        val status = OfflineMaps.ensureBaseMap(context, allowMetered = true)
-                        Toast.makeText(context, baseMapMessage(status), Toast.LENGTH_SHORT).show()
-                    }
-                }) { Text("Download the basic map") }
-            }
             OutlinedButton(onClick = { confirm = StorageAction.CLEAR_CACHE }) { Text("Clear map cache") }
             OutlinedButton(onClick = { confirm = StorageAction.DELETE_ALL }, enabled = packs.isNotEmpty()) { Text("Delete all offline maps") }
         }

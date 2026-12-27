@@ -53,7 +53,6 @@ import com.trailhead.core.geo.ProfilePoint
 import com.trailhead.core.live.HikePhase
 import com.trailhead.core.live.LiveHikeTracker
 import com.trailhead.core.model.ExerciseState
-import com.trailhead.core.model.HikeSummary
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -67,7 +66,7 @@ import kotlin.math.max
 fun HikeTab(onOpenTrails: () -> Unit, onOpenLogbook: () -> Unit) {
     val live by PhoneRepository.live.collectAsStateWithLifecycle()
     when (live.phase) {
-        HikePhase.NONE -> NoHikeContent(onOpenTrails, onOpenLogbook)
+        HikePhase.NONE -> NoHikeContent(onOpenTrails)
         HikePhase.ACTIVE -> ActiveHikeContent(live)
         HikePhase.ENDED -> EndedHikeContent(live, onOpenLogbook)
     }
@@ -76,9 +75,8 @@ fun HikeTab(onOpenTrails: () -> Unit, onOpenLogbook: () -> Unit) {
 // ------------------------------------------------------------------ no hike yet
 
 @Composable
-private fun NoHikeContent(onOpenTrails: () -> Unit, onOpenLogbook: () -> Unit) {
+private fun NoHikeContent(onOpenTrails: () -> Unit) {
     val context = LocalContext.current
-    val hikes by PhoneRepository.hikes.collectAsStateWithLifecycle()
     val route by RouteRepository.activeRoute.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var reachable by remember { mutableStateOf<Boolean?>(null) }
@@ -132,7 +130,6 @@ private fun NoHikeContent(onOpenTrails: () -> Unit, onOpenLogbook: () -> Unit) {
                 }
             }
         }
-        hikes.firstOrNull()?.let { last -> item { LastHikeCard(last, onOpenLogbook) } }
     }
 }
 
@@ -146,21 +143,6 @@ private fun WatchStatusRow(reachable: Boolean?) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(10.dp).clip(CircleShape).background(color))
         Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(start = 8.dp))
-    }
-}
-
-@Composable
-private fun LastHikeCard(hike: HikeSummary, onOpenLogbook: () -> Unit) {
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("Last hike", style = MaterialTheme.typography.labelMedium)
-            Text(hike.title, style = MaterialTheme.typography.titleSmall)
-            Text(
-                "${Fmt.miles(hike.distanceM)}  \u00B7  ${Fmt.duration(hike.movingTimeMs)}  \u00B7  +${Fmt.feet(hike.elevationGainM)}",
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            TextButton(onClick = onOpenLogbook) { Text("Open Logbook") }
-        }
     }
 }
 

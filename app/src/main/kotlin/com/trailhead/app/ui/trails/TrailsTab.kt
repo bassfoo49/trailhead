@@ -313,8 +313,6 @@ fun TrailsTab(onRouteFollowed: () -> Unit, onShowOnMap: () -> Unit) {
             item { CatalogStatus(catalogState, onRetry = { TrailCatalogs.retry(context) }) }
         }
 
-        item { PlannerSection() }
-
         item {
             OutlinedTextField(
                 value = query,
@@ -418,11 +416,6 @@ fun TrailsTab(onRouteFollowed: () -> Unit, onShowOnMap: () -> Unit) {
         item { Text("My routes", style = MaterialTheme.typography.titleMedium) }
         item { MyRoutesSection(onFollowed = onRouteFollowed) }
 
-        item { Text("Offline maps", style = MaterialTheme.typography.titleMedium) }
-        item { OfflineMapsSection() }
-
-        item { Text("Routing database", style = MaterialTheme.typography.titleMedium) }
-        item { RoutingDatabaseSection() }
     }
 }
 
