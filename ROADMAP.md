@@ -18,18 +18,19 @@ Updated 2026-12-26. Order reflects **value to hiking against risk**, and the own
 | Milestone 1: OSM download and validation | Complete |
 | Milestone 2A: statewide network | Complete |
 | Milestone 2C: Stevens Pass connector | Proof of concept only |
-| Milestone 3A build: watch progress, section breaks, database import, Plan mode, warnings, partial segments, trail page map, connector table | Pushed through `c9cfad0`; device checks incomplete (PROJECT_STATE.md section 2) |
+| Milestone 3A build: watch progress, section breaks, database import, Plan mode, warnings, partial segments, trail page map, connector table | Pushed; device checks incomplete (PROJECT_STATE.md section 2) |
+| Fix slice: plan persistence and undo, route flags, planner inside Trails, database cleanup during hikes | Build passed; phone checks pending |
 
 ## Current
 - **Experimentation with the Milestone 3A build.** No further slice is authorized.
-- Build and phone result for `c9cfad0` outstanding.
+- Phone checks and a real hike; a usability list from the owner is expected.
 - **Milestone 2B:** conditional geographic validation pass; closure remains undecided.
 - **Step 1 fixes:** phone verification not on record.
 - **Backups:** owner confirms independent PBF and SQLite backups; copied-file locations and hashes are not recorded.
 
 ## Still open from Milestone 3A
 - Approve or reject the test connector; review criteria for any others.
-- Merge the full-screen planner into the Trails map (Decision 5 is only partly met).
+- One shared Browse and Plan map: the trail page map is still separate from the planner.
 - Tune zoom, feature and tap limits on the phone.
 - Mid-segment joins, earlier-route touch behavior, foot one-way policy (today a note only).
 - Watch warnings and compatibility gate (Decisions 11 and 12, deferred).

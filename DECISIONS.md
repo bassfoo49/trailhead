@@ -336,3 +336,5 @@ The owner authorized the first slice, then told Claude to divide the work and bu
 - Database: unsigned JSON manifest, two files picked together, 256 MB margin, runtime schema 2.
 - Junction snap within 10 m when trimming; planner zoom 13.
 - Full-screen planner as an interim step toward Decision 5.
+
+**Fix slice (2026-12-26).** The owner asked for the "needs fixing or finishing" list to be addressed. Claude's choices, not separately approved: a hike is assumed running for 24 h after the phone last heard from it; 50 undo states; planner embedded in the Trails list with a full-screen option, opening full screen from a trail page; Gradle user-home folders untracked but left in history.

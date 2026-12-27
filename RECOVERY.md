@@ -12,7 +12,7 @@ In this order:
 
 **A new conversation starts with an empty sandbox.** It has no outputs and no uploads. The owner must provide the files.
 
-**State (2026-12-26).** Milestone 3A is built and pushed through `c9cfad0`; see PROJECT_STATE.md section 2 for what is and is not verified. Git is the only complete copy: the zips delivered for this work are not replayed by section 4B.
+**State (2026-12-26).** Milestone 3A and a follow-up fix slice are built and pushed; the full Gradle command passed; see PROJECT_STATE.md section 2 for what is and is not verified. Git is the only complete copy: the zips delivered for this work are not replayed by section 4B.
 
 ## 2. What must be preserved
 
@@ -102,8 +102,8 @@ Command in DATASETS.md section 3. On 2026-12-22 it reproduced all three shipped 
 
 ## 5. Verifying a rebuild
 
-**Files** (as of 2026-12-26, `c9cfad0`)
-- Kotlin: 144 main files (core 49, app 65, wear 30) and 48 test files with 356 `@Test`.
+**Files** (as of 2026-12-26, after the fix slice)
+- Kotlin: 149 main files (core 51, app 68, wear 30) and 49 test files with 360 `@Test`.
 - Assets: exactly three CSVs, all `v2.2`, matching the sizes and SHA-256 values in DATASETS.md (CRLF conversion changes both).
 - No file name containing `Overpass`.
 
@@ -143,7 +143,7 @@ The sandbox has been wiped twice during this project. The second time was in the
 
 - Zips cannot delete files; stale files can linger in the owner's repo (`cleanup-overpass.ps1`, `remove-old-catalogs.ps1`; an unused `wear/logic/BreadcrumbProjector.kt` remains).
 - Gradle 9.6.0 breaks the build; keep 9.5.0.
-- If `git add .` fails with "Permission denied" under `caches/`, Gradle's user home is inside the project: run `.\gradlew --stop`, ignore `caches/ daemon/ wrapper/ native/ notifications/ jdks/ .tmp/ kotlin-profile/`, and move the Gradle home back to its default.
+- If `git add .` fails with "Permission denied" under `caches/`, Gradle's user home is inside the project: run `.\gradlew --stop`, ignore `/caches/ /daemon/ /wrapper/ /native/ /android/ /notifications/ /jdks/ /.tmp/ /kotlin-profile/` (keep the leading slash so `gradle/wrapper/` stays tracked), and move the Gradle home back to its default.
 - Kotlin block comments nest: never write `/*` inside one.
 - `docs/TRAIL_CATALOG.md` is historical; do not treat it as current.
 

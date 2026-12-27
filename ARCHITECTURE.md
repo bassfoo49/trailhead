@@ -119,10 +119,10 @@ Also approved earlier in Milestone 3A, not built: a planned route saves its own 
 
 | Decision | Built as | Differences and gaps |
 |---|---|---|
-| 1, 4, 8 | `tools/osm_pipeline/build_runtime.py`, `RoutingInstaller`, `RoutingDatabase` | Unsigned manifest; 256 MB storage margin |
+| 1, 4, 8 | `tools/osm_pipeline/build_runtime.py`, `RoutingInstaller`, `RoutingDatabase`, `HikeMarker` | Unsigned manifest; 256 MB storage margin; a hike unknown to the phone is not detected |
 | 2, 3 | `SavedRoute.sectionStarts`, `SegmentRef` | GPX import still joins track segments |
-| 5 | `PlanRouteScreen`; `ContextMap` on the trail page | Planner is full screen, not embedded. `TrailSketch.kt` canvas is now unused |
-| 6, 9, 10 | `RoutePlan` | Trimming on first or last stretch only |
+| 5 | `PlanRouteScreen` embedded in Trails (`PlannerSection`) with full screen; `ContextMap` on the trail page | Two maps rather than one shared Browse and Plan map |
+| 6, 9, 10 | `RoutePlan`, `PlanDraft` (persisted, 50-state undo) | Trimming on first or last stretch only |
 | 7 | `connector` table (runtime schema 2) | No connector approved |
 | 14, watch scope | `ProgressSlot`, `estimatedProgressPercent` | A value serves one hike |
 | 11, 12 | Not built | Deferred. Routes with gaps or prohibited parts send no line to the watch |
