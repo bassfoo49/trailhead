@@ -321,3 +321,18 @@ Pack-weight calculator (removed by owner). Vector tile packs (not needed yet). G
 - **Note:** number 13 is unused; the earlier proposed Decision 13 was not approved.
 
 **Implementation:** The owner has authorized implementation to begin in a new session, starting with a small first slice within the approved architecture; no code has changed.
+
+### Milestone 3A implementation record (2026-12-26)
+The owner authorized the first slice, then told Claude to divide the work and build the approved designs. Built through `c9cfad0`. Earlier "design only, not built" notes are kept as history.
+
+**Owner approved during implementation**
+- The `SegmentRef` provenance fields as proposed.
+- GPX import keeps track segments joined.
+
+**Claude's choices, used in the code and not separately approved**
+- Watch progress: a distance stays until unfollowed, replaced or used by a hike; a second hike needs Follow again; Follow during a hike applies to it; route geometry is still sent for ordinary routes.
+- `firstPoint` and `lastPoint` added to `SegmentRef` to mark prohibited stretches.
+- Restricted and discouraged paths ask for confirmation; dialog wording.
+- Database: unsigned JSON manifest, two files picked together, 256 MB margin, runtime schema 2.
+- Junction snap within 10 m when trimming; planner zoom 13.
+- Full-screen planner as an interim step toward Decision 5.

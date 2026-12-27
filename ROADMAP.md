@@ -1,6 +1,6 @@
 # Trailhead: Roadmap
 
-Updated 2026-12-25. Order reflects **value to hiking against risk**, and the owner's preference for focused milestones with discussion first.
+Updated 2026-12-26. Order reflects **value to hiking against risk**, and the owner's preference for focused milestones with discussion first.
 
 ## Completed
 
@@ -18,38 +18,21 @@ Updated 2026-12-25. Order reflects **value to hiking against risk**, and the own
 | Milestone 1: OSM download and validation | Complete |
 | Milestone 2A: statewide network | Complete |
 | Milestone 2C: Stevens Pass connector | Proof of concept only |
+| Milestone 3A build: watch progress, section breaks, database import, Plan mode, warnings, partial segments, trail page map, connector table | Pushed through `c9cfad0`; device checks incomplete (PROJECT_STATE.md section 2) |
 
 ## Current
-- **Milestone 3A: architecture review, design only.** Decisions 1–12 are approved by the owner; none of the new routing/map features is implemented or authorized for implementation. See ARCHITECTURE.md section 6.2 and DECISIONS.md's Milestone 3A entries.
+- **Experimentation with the Milestone 3A build.** No further slice is authorized.
+- Build and phone result for `c9cfad0` outstanding.
 - **Milestone 2B:** conditional geographic validation pass; closure remains undecided.
-- **Recovery Kit preservation:** the five Recovery Kit files, DECISIONS.md and ROADMAP.md were reconciled for Milestone 3A and approved for commit on 2026-12-25.
 - **Step 1 fixes:** phone verification not on record.
 - **Backups:** owner confirms independent PBF and SQLite backups; copied-file locations and hashes are not recorded.
 
-## Approved Milestone 3A architecture (not built)
-1. Full Washington SQLite routing database on Android; no whole-database RAM load.
-2. SavedRoute flat points plus explicit `sectionStarts` for disconnected sections, with compatibility across phone and GPX (watch route drawing deferred).
-3. Saved geometry plus OSM segment provenance, with geometry authoritative.
-4. Integrated SQLite R-tree in a self-contained database per state; Washington first, Oregon future.
-5. Catalog **v2.2** for discovery, detailed OSM network for planning; replace the flat Trails context sketch with an embedded, expandable MapLibre map, sharing Browse and Plan modes. Hike is for following/recording.
-6. Connection-aware Plan mode: zoom-bounded nearby segments, highlighted active-end continuations, ambiguous-tap choice, direction/reverse, loops, Undo, access warnings, and disconnected **Add Anyway** with visibly separate sections.
-7. Reviewed supplemental connectors in a separate table inside each state's runtime database; unverified ones distinctly styled with warnings; validated original unchanged.
-8. Routing database built and validated on a computer, imported manually, activated atomically; one previous version kept until the new one is proven after restart.
-9. Routes may start, end or turn around partway along a segment, using trimmed mapped geometry; no new junctions.
-10. Prohibited segments only through a separate warning and explicit action; marked in planning and following.
-11. *(Deferred)* Watch warning and marked breadcrumb for prohibited portions.
-12. *(Deferred)* Do not send routes needing features the watch does not report.
-
-Watch scope change (approved, not built): planned routes on the phone; watch Screen 3 shows the recorded track, estimated progress, Pause/Resume and End Hike.
-14. Planned distance and identifier sent once to the watch on Follow (approved, not built).
-
-## Next architectural decisions (not implementation authorization)
-1. **First implementation slice (authorized for a new session):** planned distance to the watch and Estimated Progress on Screen 3.
-2. Decide connector review criteria, mid-segment joins, trim representation and controls, access warning details, and interaction policies (first direction, active-end behavior, foot-oneway and restricted access).
-3. Validate R-tree support and key design; settle the manifest format and storage margin; test interrupted imports and restarts; measure query speed, storage, RAM, zoom/feature limits and rendering on actual data/devices.
-4. Review GPX and phone section-break compatibility, handle legacy watch route sync, and physically test following before relying on planned routes.
-
-**Only the first slice (Decision 14 and watch Screen 3) is authorized; the later sequence is not approved.** Preserve existing catalog, Hike, Wear OS and Logbook behavior. The earlier two-area segment pilot remains superseded by statewide Milestone 2A.
+## Still open from Milestone 3A
+- Approve or reject the test connector; review criteria for any others.
+- Merge the full-screen planner into the Trails map (Decision 5 is only partly met).
+- Tune zoom, feature and tap limits on the phone.
+- Mid-segment joins, earlier-route touch behavior, foot one-way policy (today a note only).
+- Watch warnings and compatibility gate (Decisions 11 and 12, deferred).
 
 ## Future
 
@@ -57,8 +40,7 @@ Watch scope change (approved, not built): planned routes on the phone; watch Scr
 |---|---|
 | Loop hints and "trail systems near me" | Strong discovery signals available from links (67 trails are closed rings; 145 of 635 small systems contain a cycle). Needs same-name splitting to be trustworthy; cycle results need checking first |
 | Catalog v3: split same-name trails, stable ids, correct lengths, trail class, aliases | Fixes wrong "nearby", leaking connections and duplicates. Owner: not a prerequisite, do it when it gets in the way |
-| Map-based context view | **Approved (Decision 5), not built.** Adds terrain. Reuses `TrailContext` |
-| Route building and distances | **Approved architecture, not built**; requires section-aware SavedRoute and Android network integration. |
+| Elevation for planned routes | The network database carries none |
 | Route progress, ETA, off-route alert | Needs routes worth following |
 | Recorded hikes as preferred routes | A walked line beats map lines (ARCHITECTURE section 3) |
 | **Safety:** overdue check-in, emergency contacts, low-battery safe mode | In the original brief and still missing. Deserves to move up once real hikes start |

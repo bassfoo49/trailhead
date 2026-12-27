@@ -64,7 +64,7 @@ Each stage consumes the previous stage's output: discovery yields **candidates**
 
 **The watch is the instrument. The phone is the desk.**
 
-**Approved scope change (not built):** planned routes are viewed and followed on the phone. The watch's third screen will show the recorded track and an estimated progress percentage, not a planned route (section 6.2). The current watch still draws a route sent from the phone, and the description below includes that behavior.
+**Approved scope change (built):** planned routes are viewed and followed on the phone. The watch's third screen will show the recorded track and an estimated progress percentage, not a planned route (section 6.2). The current watch still draws a route sent from the phone, and the description below includes that behavior.
 
 | Watch | Phone |
 |---|---|
@@ -109,11 +109,24 @@ Rules for whoever builds it:
 
 This is separate from the search catalog and the app's Room database (D-32, D-36). It replaces "a noded network computed from the unsimplified lines" in rule 2 above as the source for catalog-independent routing. See [NETWORK.md](tools/osm_pipeline/NETWORK.md) and [NETWORK_MILESTONES.md](NETWORK_MILESTONES.md).
 
-**Section breaks (design resolved, not built).** This section previously left open how disconnected parts would be marked. Milestone 3A approved keeping `SavedRoute`'s flat point list and adding `sectionStarts`; missing or empty means one continuous section. Phone drawing, distance, elevation, GPX and the watch transfer must honor breaks (D-39), and old saved routes must still load. None of this is implemented: `SavedRoute` and `WatchRoute` have no breaks, and an older watch build would draw across them.
+**Section breaks (built; see section 6.2).** This section previously left open how disconnected parts would be marked. Milestone 3A approved keeping `SavedRoute`'s flat point list and adding `sectionStarts`; missing or empty means one continuous section. Phone drawing, distance, elevation, GPX and the watch transfer must honor breaks (D-39), and old saved routes must still load. None of this is implemented: `SavedRoute` and `WatchRoute` have no breaks, and an older watch build would draw across them.
 
 Also approved earlier in Milestone 3A, not built: a planned route saves its own geometry plus ordered OSM segment references as provenance. The geometry is authoritative and usable without the network database (D-34). Exact field types are open.
 
-### 6.2 Milestone 3A Decisions 4 to 12 (intent: approved by the owner, not built)
+### 6.2 Milestone 3A Decisions 4 to 14
+
+**Implementation status (2026-12-26, `c9cfad0`).** This table supersedes "not built" wording elsewhere in this document, including the text below, which is kept as the design. Device verification is in PROJECT_STATE.md section 2.
+
+| Decision | Built as | Differences and gaps |
+|---|---|---|
+| 1, 4, 8 | `tools/osm_pipeline/build_runtime.py`, `RoutingInstaller`, `RoutingDatabase` | Unsigned manifest; 256 MB storage margin |
+| 2, 3 | `SavedRoute.sectionStarts`, `SegmentRef` | GPX import still joins track segments |
+| 5 | `PlanRouteScreen`; `ContextMap` on the trail page | Planner is full screen, not embedded. `TrailSketch.kt` canvas is now unused |
+| 6, 9, 10 | `RoutePlan` | Trimming on first or last stretch only |
+| 7 | `connector` table (runtime schema 2) | No connector approved |
+| 14, watch scope | `ProgressSlot`, `estimatedProgressPercent` | A value serves one hike |
+| 11, 12 | Not built | Deferred. Routes with gaps or prohibited parts send no line to the watch |
+
 
 **Decision 4: geographic indexing.** A SQLite R-tree integrated in each state's routing database. One self-contained database per state; Oregon would be a separate one. No such index exists today.
 

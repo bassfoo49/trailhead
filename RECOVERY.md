@@ -12,7 +12,7 @@ In this order:
 
 **A new conversation starts with an empty sandbox.** It has no outputs and no uploads. The owner must provide the files.
 
-**Design state (2026-12-25).** Milestone 3A Decisions 4 to 12, the watch scope decision and Decision 14 are approved designs (the watch parts of 11 and all of 12 are deferred), recorded in ARCHITECTURE.md section 6.2. None is implemented. Approval of a design is not approval to build it. The original D-05 and D-21 entries are kept unchanged; the Milestone 3A section of DECISIONS.md and ARCHITECTURE.md section 6.2 say what superseded them.
+**State (2026-12-26).** Milestone 3A is built and pushed through `c9cfad0`; see PROJECT_STATE.md section 2 for what is and is not verified. Git is the only complete copy: the zips delivered for this work are not replayed by section 4B.
 
 ## 2. What must be preserved
 
@@ -24,7 +24,8 @@ In this order:
 | `watrailsraw_v2.gpkg` (raw segments) | Owner only | Not used by the 2A network; keep as history |
 | Pipeline code, `stevens_pass.json`, workflows | Git, `tools/osm_pipeline/`, `.github/workflows/` (verify) | Restore from milestone zips |
 | `washington-261222.osm.pbf` | Local: `C:\Users\xbr3w\Desktop\app\washington-261222.osm.pbf`. Independent backup confirmed by owner; backup location and copied-file hash not recorded here. SHA-256: `04238fae2ba9beead035d8aa8d83da3a37d795abcc66208886cfaf92ecaebb71`. Not stored in Git. | Restore from the verified backup or reacquire the exact source snapshot if available. |
-| `wa-trail-network.sqlite` | Local: `C:\Users\xbr3w\Desktop\app\wa-trail-network.sqlite`. SHA-256: `073f0222cbda14c8724f8fa7316b1138251e322a7fde0a3ed3d5b024387f29ef`. Not stored in Git; independent backup on another hard drive confirmed by owner. Backup location and copied-file checksum not recorded or independently verified. | Restore from backup if available, otherwise rebuild from the matching PBF and pipeline version. |
+| `wa-trail-network.sqlite` | Local: `C:\Users\xbr3w\Desktop\app\trailhead\wa-trail-network.sqlite` (inside the project folder; never commit it). SHA-256: `073f0222cbda14c8724f8fa7316b1138251e322a7fde0a3ed3d5b024387f29ef`. Not stored in Git; independent backup on another hard drive confirmed by owner. Backup location and copied-file checksum not recorded or independently verified. | Restore from backup if available, otherwise rebuild from the matching PBF and pipeline version. |
+| Runtime routing database and manifest | Owner's output folder and phone | Rebuild (DATASETS.md section 12) |
 | Milestone reports | Milestone 1 and 2B committed in `docs/reports/`; Milestone 2C technical report already committed in `docs/reports/milestone-2c-stevens-pass.md`. Original Milestone 2A execution report not recovered. | Preserve recovered reports in Git; reruns create new evidence rather than replacing original execution records. |
 | Benchmark workbook, QGIS project and export steps | Owner only | Catalog cannot be reproduced the same way |
 | Shipped assets (3 CSVs) | Repo, `app/src/main/assets/catalog/` | Regenerate from the two exports |
@@ -52,8 +53,16 @@ Claude should then check files, not trust the documents blindly, and **not** sta
 ```
 git clone <repo>            # or unzip the archive
 cd trailhead
-.\gradlew :core:testDebugUnitTest :app:assembleDebug
+.\gradlew :core:testDebugUnitTest :wear:testDebugUnitTest :app:assembleDebug :wear:assembleDebug
 ```
+If PowerShell reports that `JAVA_HOME` is not set, set it to Android Studio's Java:
+```
+$jdk = "C:\Program Files\Android\Android Studio\jbr"
+[Environment]::SetEnvironmentVariable("JAVA_HOME", $jdk, "User")
+$env:JAVA_HOME = $jdk
+```
+If a build says `classes.jar` is in use, close Android Studio or restart, then delete `core\build`.
+
 On the owner's Windows machine `local.properties` (SDK path) is not committed; Android Studio recreates it.
 
 ### 4B. From the delivered zips (sandbox reset, repository lost)
@@ -93,8 +102,8 @@ Command in DATASETS.md section 3. On 2026-12-22 it reproduced all three shipped 
 
 ## 5. Verifying a rebuild
 
-**Files** (as of 2026-12-22, excluding later work)
-- Kotlin: 130 main files (core 41, app 60, wear 29) and 39 test files with 286 `@Test`.
+**Files** (as of 2026-12-26, `c9cfad0`)
+- Kotlin: 144 main files (core 49, app 65, wear 30) and 48 test files with 356 `@Test`.
 - Assets: exactly three CSVs, all `v2.2`, matching the sizes and SHA-256 values in DATASETS.md (CRLF conversion changes both).
 - No file name containing `Overpass`.
 
@@ -140,7 +149,7 @@ The sandbox has been wiped twice during this project. The second time was in the
 
 ## 9. The OSM network pipeline
 
-The repository is `bassfoo49/trailhead` (private). Commands run from its root unless noted. They are copied from the pipeline documents and were **not rerun** for this update.
+The repository is `bassfoo49/trailhead`. It was recorded as private, but cloned without a login on 2026-12-26; check its visibility. Commands run from its root unless noted. They are copied from the pipeline documents and were **not rerun** for this update.
 
 **Expiring artifacts.** `wa-trail-network` (database) is kept 14 days from the 2A run; retention of the report artifacts is not recorded. The snapshot is dated 2026-12-22, so expiry is no earlier than about 2027-01-05. The exact run date is not recorded. Download now:
 
@@ -159,7 +168,7 @@ Get-FileHash washington-261222.osm.pbf -Algorithm SHA256
 
 **Rebuild the network.** GitHub > Actions > "Washington OSM download and validation" > Run workflow (default `snapshot_url` checks the PBF hash). Locally: `pip install -r tools/osm_pipeline/requirements-dev.txt`, `python -m pytest tools/osm_pipeline/tests`, then `validate_pbf.py` and `build_network.py` with the arguments in the workflow file (not copied here), then `validate_network.py FILE.sqlite`.
 
-An R-tree indexed database (approved, not built) will have a different hash by design; keep the verified 2A database unchanged.
+The R-tree indexed runtime database (DATASETS.md section 12) has a different hash by design; keep the verified 2A database unchanged.
 
 A rebuild can have the same content but a different file hash if SQLite or library versions differ. The 2B and 2C commands refer to the old hash, so record a new one and check content before replacing it.
 

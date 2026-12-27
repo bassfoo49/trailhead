@@ -166,3 +166,20 @@ Retired CSVs are not shipped. `remove-old-catalogs.ps1` deletes stale copies.
 | `out/connector.sqlite` | Way 1030598406 only, split at node 9499973902 | Built by `build_connector.py`; checksum not recorded |
 
 Segment ids are stable only for the same input and pipeline, never across OSM edits.
+
+## 12. Runtime routing database (generated; never commit)
+
+Made from the verified network database, which is only read and copied:
+
+```
+cd tools\osm_pipeline
+python build_runtime.py "<wa-trail-network.sqlite>" --state WA --version <new-version> --out "<folder outside the repository>"
+```
+
+Output: `wa-routing-<version>.sqlite` and `.manifest.json`. A new version name is required each time.
+
+- Runtime schema 2 adds `segment_key`, `segment_rtree` (R-tree) and `connector`; `meta` gains `runtime_schema_version`, `state`, `database_version`. The app also accepts schema 1.
+- Manifest format 1: state, version, schema, size, SHA-256, segment and connector counts, a spatial probe.
+- Connectors are included only with `--connector connector.sqlite --approve <way_id>`.
+- The owner's imported build was made 2026-12-26; its hash is not recorded here.
+- On the phone: app-private no-backup storage, `routing/WA/`. Uninstalling removes it.
