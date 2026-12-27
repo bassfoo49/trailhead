@@ -82,6 +82,8 @@ fun TrailMapCard(
     track: List<TrackPoint>,
     /** One line per section of the route; nothing is drawn between sections. */
     route: List<List<GeoPoint>>,
+    /** Parts of the route with prohibited access. */
+    prohibited: List<List<GeoPoint>>,
     pins: List<Waypoint>,
     fallbackTarget: GeoPoint?,
     modifier: Modifier = Modifier,
@@ -139,6 +141,7 @@ fun TrailMapCard(
 
     LaunchedEffect(style, track) { style?.let { MapOverlays.setTrack(it, track) } }
     LaunchedEffect(style, route) { style?.let { MapOverlays.setRoute(it, route) } }
+    LaunchedEffect(style, prohibited) { style?.let { MapOverlays.setProhibited(it, prohibited) } }
     LaunchedEffect(style, pins) { style?.let { MapOverlays.setPins(it, pins) } }
     // A trail chosen in the Trails tab: mark it, and move there once.
     val focus by MapFocus.current.collectAsStateWithLifecycle()

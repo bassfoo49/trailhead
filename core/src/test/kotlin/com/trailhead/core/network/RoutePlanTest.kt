@@ -26,11 +26,32 @@ class RoutePlanTest {
         assertEquals(listOf(false, true), plan.legs.map { it.forward })
     }
 
-    @Test fun refusals() {
+    @Test fun joiningTheStartOfALongerRouteIsRefused() {
         val plan = empty.with(segment(1, 2)).with(segment(2, 3))
-        assertEquals(AddResult.Refused(Refusal.NOT_CONNECTED), plan.add(segment(8, 9)))
         assertEquals(AddResult.Refused(Refusal.ONLY_AT_START), plan.add(segment(1, 4)))
-        assertEquals(AddResult.Refused(Refusal.ACCESS), plan.add(segment(3, 4, "prohibited")))
+    }
+
+    private fun needs(vararg c: Confirm) = AddResult.NeedsConfirmation(c.toList())
+
+    @Test fun prohibitedAndDisconnectedNeedBothAgreements() {
+        val plan = empty.with(segment(1, 2))
+        val far = segment(8, 9, "prohibited")
+        assertEquals(needs(Confirm.PROHIBITED, Confirm.DISCONNECTED), plan.add(far))
+        assertEquals(needs(Confirm.DISCONNECTED), plan.add(far, setOf(Confirm.PROHIBITED)))
+        assertEquals(needs(Confirm.PROHIBITED), plan.add(far, setOf(Confirm.DISCONNECTED)))
+        assertEquals(needs(Confirm.RESTRICTED), plan.add(segment(2, 3, "restricted")))
+    }
+
+    @Test fun gapsAndProhibitedStretchesAreSaved() {
+        val added = empty.with(segment(1, 2))
+            .add(segment(8, 9, "prohibited"), setOf(Confirm.PROHIBITED, Confirm.DISCONNECTED))
+        val route = (added as AddResult.Added).plan.toSavedRoute("id", "n", 0)!!
+        assertEquals(listOf(2), route.sectionStarts)
+        assertEquals(listOf(route.points.drop(2)), route.prohibitedParts())
+        assertEquals(false, route.safeAsFlatLine)
+        assertEquals(222.4, route.distanceM, 1.0) // the gap is not counted
+        assertEquals(listOf(true, false), added.plan.reversed().legs.map { it.prohibited })
+        assertEquals(listOf(false, true), added.plan.reversed().legs.map { it.startsSection })
     }
 
     @Test fun reverseMovesTheActiveEnd() {

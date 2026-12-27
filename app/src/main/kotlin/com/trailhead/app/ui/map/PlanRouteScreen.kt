@@ -38,6 +38,7 @@ import com.trailhead.app.ui.common.Fmt
 import com.trailhead.core.geo.MapArea
 import com.trailhead.core.model.RoutePoint
 import com.trailhead.core.network.AddResult
+import com.trailhead.core.network.Confirm
 import com.trailhead.core.network.NetworkSegment
 import com.trailhead.core.network.Refusal
 import com.trailhead.core.network.RoutePlan
@@ -88,6 +89,7 @@ fun PlanRouteScreen(onClose: () -> Unit) {
     var choices by remember { mutableStateOf(emptyList<String>()) }
     // Numbered, so tapping the same path twice counts twice (backtracking).
     var tap by remember { mutableStateOf(0 to emptyList<String>()) }
+    var asking by remember { mutableStateOf<Pair<String, Set<Confirm>>?>(null) }
     var naming by remember { mutableStateOf<String?>(null) }
 
     BackHandler(onBack = onClose)
@@ -142,16 +144,15 @@ fun PlanRouteScreen(onClose: () -> Unit) {
             .onFailure { hint = "Could not read the database: ${it.message}" }
     }
 
-    fun add(id: String) {
+    fun add(id: String, confirmed: Set<Confirm> = emptySet()) {
         val segment = segments[id] ?: return
-        when (val result = plan.add(segment)) {
+        when (val result = plan.add(segment, confirmed)) {
+            is AddResult.NeedsConfirmation -> asking = id to confirmed
             is AddResult.Added -> {
                 PlanSession.plan = result.plan
                 hint = if (result.plan.legs.last().againstOneway) "Added. This is one-way for walkers." else "Added"
             }
             is AddResult.Refused -> hint = when (result.reason) {
-                Refusal.ACCESS -> "Access is ${segment.access}. It can't be added yet."
-                Refusal.NOT_CONNECTED -> "Not connected to the end of your route"
                 Refusal.ONLY_AT_START -> "That joins the start. Tap Reverse first."
             }
         }
@@ -165,12 +166,14 @@ fun PlanRouteScreen(onClose: () -> Unit) {
 
     LaunchedEffect(style, segments, plan) {
         val s = style ?: return@LaunchedEffect
-        val (blocked, open) = segments.values.partition { !it.selectable }
+        val (blocked, open) = segments.values.partition { it.access != "allowed" && it.access != "unknown" }
         val (next, other) = open.partition { plan.continues(it) }
         s.set("net-other", other.map { line(it.points, it.id) })
         s.set("net-next", next.map { line(it.points, it.id) })
         s.set("net-blocked", blocked.map { line(it.points, it.id) })
-        s.set("net-plan", if (plan.legs.isEmpty()) emptyList() else listOf(line(plan.points(), "plan")))
+        val route = plan.toSavedRoute("plan", "plan", 0)
+        s.set("net-plan", route?.sections().orEmpty().map { line(it, "plan") })
+        s.set("net-prohibited", plan.legs.filter { it.prohibited }.map { line(it.points, "plan") })
         s.set("net-end", listOfNotNull(plan.endPoint?.let { Feature.fromGeometry(Point.fromLngLat(it.lon, it.lat)) }))
     }
 
@@ -197,6 +200,38 @@ fun PlanRouteScreen(onClose: () -> Unit) {
             },
             confirmButton = { TextButton(onClick = { choices = emptyList() }) { Text("Cancel") } },
         )
+    }
+
+    asking?.let { (id, confirmed) ->
+        val segment = segments[id]
+        val result = segment?.let { plan.add(it, confirmed) }
+        if (result is AddResult.NeedsConfirmation) {
+            val step = result.missing.first()
+            val (title, body, button) = when (step) {
+                Confirm.PROHIBITED -> Triple(
+                    "Access is prohibited",
+                    "The map data says walking is not allowed here. Including it does not give you permission and does not make it safe.",
+                    "Include Prohibited Segment",
+                )
+                Confirm.RESTRICTED -> Triple(
+                    "Access is ${segment.access}",
+                    "Use of this path is limited. Check the rules before you go.",
+                    "Include this path",
+                )
+                Confirm.DISCONNECTED -> Triple(
+                    "Not connected",
+                    "This path does not join the end of your route. A gap will stay in the route, with no directions across it.",
+                    "Add Anyway",
+                )
+            }
+            AlertDialog(
+                onDismissRequest = { asking = null },
+                title = { Text(title) },
+                text = { Text(body) },
+                confirmButton = { TextButton(onClick = { asking = null; add(id, confirmed + step) }) { Text(button) } },
+                dismissButton = { TextButton(onClick = { asking = null }) { Text("Cancel") } },
+            )
+        }
     }
 
     naming?.let { name ->
@@ -236,6 +271,15 @@ fun PlanRouteScreen(onClose: () -> Unit) {
                 if (plan.legs.any { it.segment.access == "unknown" }) {
                     Text("Includes paths whose access is not verified.", style = MaterialTheme.typography.bodySmall)
                 }
+                if (plan.legs.any { it.prohibited }) {
+                    Text(
+                        "Includes prohibited paths, shown in red.",
+                        color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                if (plan.legs.any { it.startsSection }) {
+                    Text("Has gaps. Distance excludes them.", style = MaterialTheme.typography.bodySmall)
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     val some = plan.legs.isNotEmpty()
                     TextButton(enabled = some, onClick = { PlanSession.plan = plan.undo() }) { Text("Undo") }
@@ -269,6 +313,7 @@ private fun install(style: Style) {
     layer("net-blocked", "#E53935", 3f, dashed = true)
     layer("net-next", "#00C853", 5f)
     layer("net-plan", "#FF9800", 6f)
+    layer("net-prohibited", "#E53935", 6f)
     // The dot marks the active end of the route.
     style.addSource(GeoJsonSource("net-end-src"))
     style.addLayer(

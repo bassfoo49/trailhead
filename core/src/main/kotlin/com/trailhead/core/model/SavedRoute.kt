@@ -29,6 +29,9 @@ data class SegmentRef(
     val prohibitedOverride: Boolean = false,
     /** Set only for a reviewed connector: where it came from. Null means the primary OSM layer. */
     val connectorSource: String? = null,
+    /** Where this stretch lies in the saved points, inclusive. -1 in routes saved before these were kept. */
+    val firstPoint: Int = -1,
+    val lastPoint: Int = -1,
 )
 
 /** A route stored on the phone. The line is already thinned for storage. */
@@ -55,6 +58,17 @@ data class SavedRoute(
         val starts = sectionStarts.filter { it > 0 && it < points.size }.distinct().sorted()
         return (listOf(0) + starts + points.size).zipWithNext { from, to -> points.subList(from, to) }
     }
+
+    /** Stretches the user included despite prohibited access, to be marked wherever the route is shown. */
+    fun prohibitedParts(): List<List<RoutePoint>> = segments
+        .filter { it.prohibitedOverride && it.firstPoint >= 0 && it.lastPoint < points.size && it.firstPoint < it.lastPoint }
+        .map { points.subList(it.firstPoint, it.lastPoint + 1) }
+
+    val hasGaps get() = sections().size > 1
+    val hasProhibited get() = segments.any { it.prohibitedOverride }
+
+    /** A single flat line would hide a gap or a prohibited stretch, so such geometry stays off the watch. */
+    val safeAsFlatLine get() = !hasGaps && !hasProhibited
 
     val hasElevation: Boolean get() = points.count { it.ele != null } >= 2
 

@@ -84,7 +84,8 @@ object RouteRepository {
             setFollow(app, followId) // before sending, so a quick acknowledgment is recognised
         }
         _activeRoute.value = route
-        val routeSent = RouteSync.send(app, route)
+        // A route with gaps or prohibited stretches is never sent as a flat line.
+        val routeSent = if (route.safeAsFlatLine) RouteSync.send(app, route) else RouteSync.clearLine(app)
         val distanceSent = RouteSync.sendPlannedDistance(app, PlannedDistance.of(followId, id, route.distanceM))
         return routeSent && distanceSent
     }

@@ -36,6 +36,7 @@ object MapOverlays {
     private const val END_SOURCE = "end-src"
     private const val FOCUS_SOURCE = "focus-src"
     private const val PREVIEW_SOURCE = "preview-src"
+    private const val PROHIBITED_SOURCE = "prohibited-src"
 
     private val ROUTE_ORANGE = Color.parseColor("#FF9800")
     private val TRACK_GREEN = Color.parseColor("#39FF14")
@@ -55,6 +56,7 @@ object MapOverlays {
         style.addSource(GeoJsonSource(END_SOURCE))
         style.addSource(GeoJsonSource(FOCUS_SOURCE))
         style.addSource(GeoJsonSource(PREVIEW_SOURCE))
+        style.addSource(GeoJsonSource(PROHIBITED_SOURCE))
 
         // Outlines of areas saved for offline use go underneath everything else.
         style.addLayer(
@@ -91,6 +93,10 @@ object MapOverlays {
                 lineCap(Property.LINE_CAP_ROUND),
                 lineJoin(Property.LINE_JOIN_ROUND),
             )
+        )
+        // Over the planned line, so a prohibited stretch stays marked while following.
+        style.addLayer(
+            LineLayer("prohibited-line", PROHIBITED_SOURCE).withProperties(lineColor(END_RED), lineWidth(6f))
         )
         // A dark halo keeps the green line readable on both the topo and the satellite map.
         style.addLayer(
@@ -139,6 +145,9 @@ object MapOverlays {
     fun setTrack(style: Style, track: List<TrackPoint>) =
         style.getSourceAs<GeoJsonSource>(TRACK_SOURCE)
             ?.setGeoJson(line(track.map { GeoPoint(it.latitude, it.longitude) }))
+
+    fun setProhibited(style: Style, parts: List<List<GeoPoint>>) =
+        style.getSourceAs<GeoJsonSource>(PROHIBITED_SOURCE)?.setGeoJson(lines(parts))
 
     fun setRoute(style: Style, sections: List<List<GeoPoint>>) =
         style.getSourceAs<GeoJsonSource>(ROUTE_SOURCE)?.setGeoJson(lines(sections))

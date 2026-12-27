@@ -102,6 +102,7 @@ private fun NoHikeContent(onOpenTrails: () -> Unit, onOpenLogbook: () -> Unit) {
             TrailMapCard(
                 track = emptyList(),
                 route = route?.sections()?.map { part -> part.map { GeoPoint(it.lat, it.lon) } }.orEmpty(),
+                prohibited = route?.prohibitedParts()?.map { part -> part.map { GeoPoint(it.lat, it.lon) } }.orEmpty(),
                 pins = emptyList(),
                 fallbackTarget = null,
                 routeKey = route?.id,
@@ -202,6 +203,7 @@ private fun ActiveHikeContent(live: LiveHikeTracker.Snapshot) {
             TrailMapCard(
                 track = live.track,
                 route = route?.sections()?.map { part -> part.map { GeoPoint(it.lat, it.lon) } }.orEmpty(),
+                prohibited = route?.prohibitedParts()?.map { part -> part.map { GeoPoint(it.lat, it.lon) } }.orEmpty(),
                 pins = watchPins + phonePins,
                 fallbackTarget = head?.let { GeoPoint(it.latitude, it.longitude) },
                 routeKey = route?.id,
@@ -293,6 +295,15 @@ private fun FollowingCard(route: SavedRoute, onChange: () -> Unit, onStop: () ->
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Following", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(route.name, style = MaterialTheme.typography.titleLarge)
+            if (route.hasProhibited) {
+                Text(
+                    "Includes paths where access is prohibited, shown in red. Including them is not permission.",
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+            if (route.hasGaps) {
+                Text("This route has gaps. No path is shown between its sections, and distance excludes them.")
+            }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 StatCell("Distance", Fmt.miles(route.distanceM), Modifier.weight(1f), Icons.Default.Straighten)
                 if (route.hasElevation) {

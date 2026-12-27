@@ -48,6 +48,9 @@ object RouteSync {
         false
     }
 
+    /** Removes only the route line, keeping the planned distance. */
+    suspend fun clearLine(context: Context): Boolean = delete(context, DataLayerContract.DATA_ACTIVE_ROUTE)
+
     /** Removes the route and its planned distance from the watch. */
     suspend fun clear(context: Context): Boolean {
         val route = delete(context, DataLayerContract.DATA_ACTIVE_ROUTE)
