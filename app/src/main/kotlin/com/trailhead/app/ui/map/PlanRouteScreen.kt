@@ -335,28 +335,49 @@ fun PlanRouteScreen(onClose: () -> Unit, embedded: Boolean = false) {
         }
     }
 
+    // Saving an edit offers a copy first, so the original is only replaced on purpose.
+    fun save(name: String, replaceId: String?) {
+        naming = null
+        scope.launch {
+            val original = replaceId?.let { RouteRepository.load(context, it) }
+            val id = original?.id ?: UUID.randomUUID().toString()
+            val created = original?.importedAtMs ?: System.currentTimeMillis()
+            val editing = draft.editingName
+            val finalName = if (editing != null && replaceId == null && name == editing) "$name (copy)" else name
+            val route = plan.toSavedRoute(id, finalName, created) ?: return@launch
+            runCatching {
+                RouteRepository.add(context, route)
+                // A followed route that changed is sent again, so the watch has the new distance.
+                if (original != null && RouteRepository.activeRoute.value?.id == id) RouteRepository.follow(context, id)
+            }.onSuccess {
+                PlanSession.update(context, null)
+                Toast.makeText(context, "Saved to My routes", Toast.LENGTH_SHORT).show()
+                onClose()
+            }.onFailure { hint = "Could not save: ${it.message}" }
+        }
+    }
+
     naming?.let { name ->
+        val editingId = draft.editingRouteId
         AlertDialog(
             onDismissRequest = { naming = null },
-            title = { Text("Name this route") },
+            title = { Text(if (editingId == null) "Name this route" else "Save your changes") },
             text = { OutlinedTextField(value = name, onValueChange = { naming = it }, singleLine = true) },
             confirmButton = {
-                TextButton(enabled = name.isNotBlank(), onClick = {
-                    naming = null
-                    val route = plan.toSavedRoute(UUID.randomUUID().toString(), name.trim(), System.currentTimeMillis())
-                        ?: return@TextButton
-                    scope.launch {
-                        runCatching { RouteRepository.add(context, route) }
-                            .onSuccess {
-                                PlanSession.update(context, null)
-                                Toast.makeText(context, "Saved to My routes", Toast.LENGTH_SHORT).show()
-                                onClose()
-                            }
-                            .onFailure { hint = "Could not save: ${it.message}" }
-                    }
-                }) { Text("Save") }
+                Button(enabled = name.isNotBlank(), onClick = { save(name.trim(), null) }) {
+                    Text(if (editingId == null) "Save" else "Save copy")
+                }
             },
-            dismissButton = { TextButton(onClick = { naming = null }) { Text("Cancel") } },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = { naming = null }) { Text("Cancel") }
+                    if (editingId != null) {
+                        TextButton(enabled = name.isNotBlank(), onClick = { save(name.trim(), editingId) }) {
+                            Text("Save original")
+                        }
+                    }
+                }
+            },
         )
     }
 
@@ -364,12 +385,15 @@ fun PlanRouteScreen(onClose: () -> Unit, embedded: Boolean = false) {
         Column(if (embedded) Modifier else Modifier.safeDrawingPadding()) {
             Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                 TextButton(onClick = onClose) { Text("Close") }
+                if (draft.editingRouteId != null) {
+                    TextButton(onClick = { PlanSession.update(context, null); onClose() }) { Text("Stop editing") }
+                }
                 if (embedded || !PlanSession.fromTrailPage) {
                     TextButton(onClick = { PlanSession.fullScreen = embedded }) {
                         Text(if (embedded) "Full screen" else "Smaller map")
                     }
                 }
-                Button(enabled = plan.legs.isNotEmpty(), onClick = { naming = "My route" }) { Text("Save") }
+                Button(enabled = plan.legs.isNotEmpty(), onClick = { naming = draft.editingName ?: "My route" }) { Text("Save") }
             }
             Box(if (embedded) Modifier.fillMaxWidth().height(360.dp) else Modifier.weight(1f).fillMaxWidth()) {
                 AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize())
@@ -413,7 +437,8 @@ fun PlanRouteScreen(onClose: () -> Unit, embedded: Boolean = false) {
                 )
             } else {
                 Column(Modifier.padding(12.dp)) {
-                    Text("${Fmt.miles(plan.distanceM)}  \u00B7  $hint", style = MaterialTheme.typography.bodyMedium)
+                    draft.editingName?.let { Text("Editing \u201C$it\u201D", style = MaterialTheme.typography.titleSmall) }
+                Text("${Fmt.miles(plan.distanceM)}  \u00B7  $hint", style = MaterialTheme.typography.bodyMedium)
                     if (plan.legs.any { it.segment.access == "unknown" }) {
                         Text("Includes paths whose access is not verified.", style = MaterialTheme.typography.bodySmall)
                     }

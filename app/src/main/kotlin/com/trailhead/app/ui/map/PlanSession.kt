@@ -14,6 +14,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.serialization.encodeToString
 import org.maplibre.android.camera.CameraPosition
+import org.maplibre.android.geometry.LatLng
 import java.io.File
 
 /** Plan mode's state: shared by the planner inside Trails and the full-screen one. */
@@ -44,6 +45,18 @@ internal object PlanSession {
         camera = null
         fromTrailPage = trail.isNotEmpty()
         fullScreen = fromTrailPage
+        RoutingDatabase.setPlanning(true)
+    }
+
+    /** Opens a saved route full screen, with the map at its start. */
+    fun openForEdit(context: Context, next: PlanDraft) {
+        update(context, next)
+        guide = emptyList()
+        camera = next.plan.points().firstOrNull()?.let {
+            CameraPosition.Builder().target(LatLng(it.lat, it.lon)).zoom(13.5).build()
+        }
+        fromTrailPage = false
+        fullScreen = true
         RoutingDatabase.setPlanning(true)
     }
 

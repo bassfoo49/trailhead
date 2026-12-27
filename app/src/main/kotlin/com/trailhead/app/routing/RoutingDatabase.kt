@@ -4,9 +4,13 @@ import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.sqlite.SQLiteConnection
+import androidx.sqlite.SQLiteStatement
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.driver.bundled.SQLITE_OPEN_READONLY
+import com.trailhead.app.sync.HikeMarker
+import com.trailhead.app.sync.PhoneRepository
 import com.trailhead.core.geo.MapArea
+import com.trailhead.core.live.HikePhase
 import com.trailhead.core.network.ImportOutcome
 import com.trailhead.core.network.NetworkSegment
 import com.trailhead.core.network.decodeCoordinates
@@ -36,6 +40,19 @@ object RoutingDatabase {
     fun setPlanning(open: Boolean) {
         if (open && _status.value.busy) return
         _planning.value = open
+        if (!open) appContext?.let { cleanUpIfIdle(it) }
+    }
+
+    private var appContext: Context? = null
+
+    /** Call when a hike ends or planning closes: a validated update need not wait for a restart. */
+    fun cleanUpIfIdle(context: Context) {
+        val app = context.applicationContext
+        scope.launch {
+            val busy = _planning.value || HikeMarker.running(app) ||
+                PhoneRepository.live.value.phase == HikePhase.ACTIVE
+            installer(app).cleanUpIfIdle(busy)
+        }
     }
 
     /** Segments whose bounds meet the box, at most [limit]. Blocking; call off the main thread. */
@@ -51,11 +68,43 @@ object RoutingDatabase {
         }
     }
 
+    /** The segments with these ids, for reopening a saved route. Blocking; call off the main thread. */
+    fun segmentsById(context: Context, ids: Set<String>): Map<String, NetworkSegment> {
+        val manifest = _status.value.installed ?: return emptyMap()
+        val db = BundledSQLiteDriver().open(installer(context).fileFor(manifest).path, SQLITE_OPEN_READONLY)
+        try {
+            val found = mutableMapOf<String, NetworkSegment>()
+            val tables = listOf("segment" to "NULL", "connector" to "s.source")
+            for ((table, source) in tables.take(if (manifest.schemaVersion < 2) 1 else 2)) {
+                db.prepare("SELECT ${columns(source)} FROM $table s WHERE s.segment_id = ?").use { q ->
+                    for (id in ids) {
+                        q.reset()
+                        q.bindText(1, id)
+                        if (q.step()) found[id] = q.segment()
+                    }
+                }
+            }
+            return found
+        } finally {
+            db.close()
+        }
+    }
+
+    private fun columns(source: String) = "s.segment_id, s.way_id, s.from_node, s.to_node, s.length_m, s.coords, " +
+        "s.access_status, s.highway, s.name, s.foot_oneway, $source"
+
+    private fun SQLiteStatement.segment() = NetworkSegment(
+        id = getText(0), wayId = getLong(1), fromNode = getLong(2), toNode = getLong(3),
+        lengthM = getDouble(4), points = decodeCoordinates(getBlob(5)),
+        access = getText(6), highway = getText(7),
+        name = if (isNull(8)) null else getText(8),
+        footOneway = if (isNull(9)) null else getText(9),
+        connectorSource = if (isNull(10)) null else getText(10),
+    )
+
     private fun SQLiteConnection.query(table: String, source: String, area: MapArea, limit: Int): List<NetworkSegment> =
         prepare(
-            "SELECT s.segment_id, s.way_id, s.from_node, s.to_node, s.length_m, s.coords, " +
-                "s.access_status, s.highway, s.name, s.foot_oneway, $source " +
-                "FROM segment_rtree r JOIN segment_key k ON k.key = r.key " +
+            "SELECT ${columns(source)} FROM segment_rtree r JOIN segment_key k ON k.key = r.key " +
                 "JOIN $table s ON s.segment_id = k.segment_id " +
                 "WHERE r.max_lat >= ? AND r.min_lat <= ? AND r.max_lon >= ? AND r.min_lon <= ? LIMIT ?"
         ).use { q ->
@@ -64,20 +113,7 @@ object RoutingDatabase {
             q.bindDouble(3, area.west)
             q.bindDouble(4, area.east)
             q.bindLong(5, limit.toLong())
-            buildList {
-                while (q.step()) {
-                    add(
-                        NetworkSegment(
-                            id = q.getText(0), wayId = q.getLong(1), fromNode = q.getLong(2), toNode = q.getLong(3),
-                            lengthM = q.getDouble(4), points = decodeCoordinates(q.getBlob(5)),
-                            access = q.getText(6), highway = q.getText(7),
-                            name = if (q.isNull(8)) null else q.getText(8),
-                            footOneway = if (q.isNull(9)) null else q.getText(9),
-                            connectorSource = if (q.isNull(10)) null else q.getText(10),
-                        )
-                    )
-                }
-            }
+            buildList { while (q.step()) add(q.segment()) }
         }
 
     // Its own scope, so leaving the screen does not abandon an import.
@@ -93,6 +129,7 @@ object RoutingDatabase {
     /** Safe to call often: the restart check runs once per app process. */
     fun start(context: Context, hikeActive: Boolean) {
         val app = context.applicationContext
+        appContext = app
         scope.launch { startupCheck(app, hikeActive) }
     }
 

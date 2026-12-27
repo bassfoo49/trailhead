@@ -59,6 +59,22 @@ class RoutingInstallerTest {
         assertTrue(installer.fileFor(manifest("v1")).exists())
     }
 
+    @Test fun oldVersionGoesOnceIdleWithoutAnotherRestart() {
+        install("v1"); install("v2")
+        assertFalse(installer.cleanUpIfIdle(false)) // not validated after a restart yet
+        installer.onStartup(true)
+        assertFalse(installer.cleanUpIfIdle(true))
+        assertTrue(installer.cleanUpIfIdle(false))
+        assertFalse(installer.fileFor(manifest("v1")).exists())
+        assertEquals(InstallState(active = manifest("v2")), installer.state())
+    }
+
+    @Test fun requiredSpaceGrowsWithTheFile() {
+        val mb = 1L shl 20
+        assertEquals(150 * mb, RoutingInstaller.requiredBytes(50 * mb))
+        assertEquals(2200 * mb, RoutingInstaller.requiredBytes(2000 * mb))
+    }
+
     @Test fun rollsBackWhenNewVersionFailsAfterRestart() {
         install("v1"); install("v2")
         broken += "v2"

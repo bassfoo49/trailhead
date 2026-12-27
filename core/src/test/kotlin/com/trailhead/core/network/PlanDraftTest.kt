@@ -25,6 +25,16 @@ class PlanDraftTest {
 
     @Test fun clearingCanBeUndone() = assertEquals(trimmed, draft.push(RoutePlan("v")).undo().plan)
 
+    @Test fun exactlyFiftyUndoStepsAfterALongSession() {
+        // Alternate between two plans, so each state can be told apart.
+        var long = PlanDraft("v")
+        repeat(80) { long = long.push(if (it % 2 == 0) added else trimmed) }
+        var steps = 0
+        while (long.canUndo) { long = long.undo(); steps++ }
+        assertEquals(50, steps)
+        assertEquals(trimmed, long.plan) // the 30th of 80 changes, not an emptied plan
+    }
+
     @Test fun survivesSaving() =
         assertEquals(draft.plan, Json.decodeFromString<PlanDraft>(Json.encodeToString(draft)).plan)
 

@@ -39,6 +39,8 @@ data class InstallState(
     val active: RoutingManifest? = null,
     /** Kept until [active] passes a check after an app restart. */
     val previous: RoutingManifest? = null,
+    /** [active] has passed its check after a restart, so [previous] may go as soon as the app is idle. */
+    val validated: Boolean = false,
 )
 
 sealed interface ImportOutcome {
@@ -115,9 +117,11 @@ class RoutingInstaller(
         m.format != 1 || m.schemaVersion !in 1..2 -> "This database needs a different version of the app."
         m.state != state -> "This database is for ${m.state}, not $state."
         !m.sha256.matches(Regex("[0-9a-f]{64}")) || m.sizeBytes <= 0 -> "The manifest is not valid."
-        current.previous != null -> "Finish the last update first: restart the app when no hike is running."
+        current.previous != null && current.validated -> "The old version is removed once no hike or planning is active."
+        current.previous != null -> "Restart the app to finish the last update first."
         current.active?.sha256 == m.sha256 && check(fileFor(m), m) == null -> "This database is already installed."
-        freeBytes() < m.sizeBytes + STORAGE_MARGIN_BYTES -> "There is not enough free storage."
+        freeBytes() < requiredBytes(m.sizeBytes) ->
+            "Not enough free storage: ${megabytes(requiredBytes(m.sizeBytes))} MB needed, ${megabytes(freeBytes())} MB free."
         else -> null
     }
 
@@ -137,12 +141,26 @@ class RoutingInstaller(
             fileFor(active).delete()
             return StartupResult.ROLLED_BACK
         }
-        if (previous != null && !sessionActive) save(InstallState(active = active))
-        // Drop anything no longer referenced, including the old version just confirmed.
+        if (previous != null) save(current.copy(validated = true))
+        val removed = cleanUpIfIdle(sessionActive)
+        removeUnreferenced()
+        return if (removed) StartupResult.CONFIRMED else StartupResult.OK
+    }
+
+    /** Removes the old version once the new one has been validated and nothing is using the database. */
+    @Synchronized
+    fun cleanUpIfIdle(sessionActive: Boolean): Boolean {
+        val current = state()
+        if (current.previous == null || !current.validated || sessionActive) return false
+        save(InstallState(active = current.active))
+        removeUnreferenced()
+        return true
+    }
+
+    private fun removeUnreferenced() {
         val saved = state()
         val keep = listOfNotNull(saved.active, saved.previous).map { fileFor(it).name }
         dir.listFiles()?.filter { it.extension == "sqlite" && it.name !in keep }?.forEach { it.delete() }
-        return if (previous != null && saved.previous == null) StartupResult.CONFIRMED else StartupResult.OK
     }
 
     private fun save(next: InstallState) {
@@ -156,6 +174,11 @@ class RoutingInstaller(
     }
 
     companion object {
-        const val STORAGE_MARGIN_BYTES = 256L * 1024 * 1024
+        private const val MIN_MARGIN_BYTES = 100L * 1024 * 1024
+
+        /** Space for the incoming copy, plus a tenth of its size (at least 100 MB) to spare. */
+        fun requiredBytes(sizeBytes: Long) = sizeBytes + maxOf(MIN_MARGIN_BYTES, sizeBytes / 10)
+
+        private fun megabytes(bytes: Long) = (bytes + (1 shl 20) - 1) shr 20
     }
 }

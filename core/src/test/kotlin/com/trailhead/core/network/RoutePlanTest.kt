@@ -40,6 +40,7 @@ class RoutePlanTest {
         assertEquals(needs(Confirm.DISCONNECTED), plan.add(far, setOf(Confirm.PROHIBITED)))
         assertEquals(needs(Confirm.PROHIBITED), plan.add(far, setOf(Confirm.DISCONNECTED)))
         assertEquals(needs(Confirm.RESTRICTED), plan.add(segment(2, 3, "restricted")))
+        assertEquals(needs(Confirm.RESTRICTED), plan.add(segment(2, 3, "discouraged")))
     }
 
     @Test fun gapsAndProhibitedStretchesAreSaved() {

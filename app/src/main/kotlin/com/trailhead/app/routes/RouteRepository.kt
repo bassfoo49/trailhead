@@ -50,6 +50,9 @@ object RouteRepository {
     }
 
     /** Saves a route built in the app (for example from an OpenStreetMap trail). */
+    suspend fun load(context: Context, id: String): SavedRoute? =
+        withContext(Dispatchers.IO) { RouteStore(context.applicationContext).load(id) }
+
     suspend fun add(context: Context, route: SavedRoute) = withContext(Dispatchers.IO) {
         val store = RouteStore(context.applicationContext)
         store.save(route)

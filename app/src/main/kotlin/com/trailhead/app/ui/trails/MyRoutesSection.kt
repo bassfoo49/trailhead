@@ -1,5 +1,13 @@
 package com.trailhead.app.ui.trails
 
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import com.trailhead.core.network.planFromSaved
+import com.trailhead.core.network.editDraft
+import com.trailhead.core.network.PlanDraft
+import com.trailhead.core.network.EditLoad
+import com.trailhead.app.ui.map.PlanSession
+import com.trailhead.app.routing.RoutingDatabase
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -54,6 +62,58 @@ fun MyRoutesSection(onFollowed: () -> Unit) {
     val active by RouteRepository.activeRoute.collectAsStateWithLifecycle()
     val watchConfirmed by RouteRepository.watchConfirmed.collectAsStateWithLifecycle()
     var deleting by remember { mutableStateOf<RouteSummary?>(null) }
+    val database by RoutingDatabase.status.collectAsStateWithLifecycle()
+    var opening by remember { mutableStateOf<PlanDraft?>(null) }
+    var accessNote by remember { mutableStateOf<String?>(null) }
+
+    fun edit(id: String) {
+        val version = database.installed?.databaseVersion
+        if (version == null) {
+            Toast.makeText(context, "Import a routing database in Settings first.", Toast.LENGTH_LONG).show()
+            return
+        }
+        scope.launch {
+            val route = RouteRepository.load(context, id) ?: return@launch
+            val result = runCatching {
+                withContext(Dispatchers.IO) {
+                    val ids = route.segments.mapTo(HashSet()) { it.segmentId }
+                    planFromSaved(route, RoutingDatabase.segmentsById(context, ids), version)
+                }
+            }.getOrElse { EditLoad.NotEditable("The database could not be read.") }
+            when (result) {
+                is EditLoad.NotEditable -> Toast.makeText(context, result.reason, Toast.LENGTH_LONG).show()
+                is EditLoad.Ready -> {
+                    PlanSession.load(context)
+                    val unsaved = PlanSession.draft?.plan?.legs.orEmpty().isNotEmpty()
+                    val next = editDraft(route, result.plan)
+                    val changed = result.changedAccess
+                    accessNote = if (changed == 0) null
+                    else "Access has changed on $changed path${if (changed == 1) "" else "s"} since this route was saved."
+                    if (unsaved || changed > 0) opening = next else PlanSession.openForEdit(context, next)
+                }
+            }
+        }
+    }
+
+    opening?.let { next ->
+        val unsaved = PlanSession.draft?.plan?.legs.orEmpty().isNotEmpty()
+        AlertDialog(
+            onDismissRequest = { opening = null },
+            title = { Text("Edit \u201C${next.editingName}\u201D?") },
+            text = {
+                Text(
+                    listOfNotNull(
+                        "Your unsaved plan will be replaced.".takeIf { unsaved },
+                        accessNote?.let { "$it The map shows the current status; check it before saving." },
+                    ).joinToString("\n\n")
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { opening = null; PlanSession.openForEdit(context, next) }) { Text("Open") }
+            },
+            dismissButton = { TextButton(onClick = { opening = null }) { Text("Cancel") } },
+        )
+    }
 
     LaunchedEffect(Unit) { RouteRepository.refresh(context) }
 
@@ -120,6 +180,7 @@ fun MyRoutesSection(onFollowed: () -> Unit) {
                     },
                     onStop = { scope.launch { RouteRepository.stopFollowing(context) } },
                     onDelete = { deleting = route },
+                    onEdit = if (route.planned == true) ({ edit(route.id) }) else null,
                 )
             }
         }
@@ -127,7 +188,7 @@ fun MyRoutesSection(onFollowed: () -> Unit) {
 }
 
 @Composable
-private fun RouteRow(route: RouteSummary, following: Boolean, watchConfirmed: Boolean, onFollow: () -> Unit, onStop: () -> Unit, onDelete: () -> Unit) {
+private fun RouteRow(route: RouteSummary, following: Boolean, watchConfirmed: Boolean, onFollow: () -> Unit, onStop: () -> Unit, onDelete: () -> Unit, onEdit: (() -> Unit)?) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(route.name, style = MaterialTheme.typography.titleSmall)
@@ -147,6 +208,7 @@ private fun RouteRow(route: RouteSummary, following: Boolean, watchConfirmed: Bo
                 )
             }
             if (route.hasGaps == true) Text("Has gaps", style = MaterialTheme.typography.labelMedium)
+            onEdit?.let { TextButton(onClick = it) { Text("Edit") } }
             if (following) {
                 Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)) {
                     Text(

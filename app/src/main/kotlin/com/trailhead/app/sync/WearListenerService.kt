@@ -12,6 +12,7 @@ import com.google.android.gms.wearable.MessageEvent
 import com.google.android.gms.wearable.Wearable
 import com.google.android.gms.wearable.WearableListenerService
 import com.trailhead.app.routes.RouteRepository
+import com.trailhead.app.routing.RoutingDatabase
 import com.trailhead.core.live.HikePhase
 import com.trailhead.core.sync.DataLayerContract
 import com.trailhead.core.sync.TrailCodec
@@ -36,7 +37,10 @@ class WearListenerService : WearableListenerService() {
                 }
                 when (PhoneRepository.live.value.phase) {
                     HikePhase.ACTIVE -> HikeMarker.seen(applicationContext)
-                    HikePhase.ENDED -> HikeMarker.ended(applicationContext)
+                    HikePhase.ENDED -> {
+                        HikeMarker.ended(applicationContext)
+                        RoutingDatabase.cleanUpIfIdle(applicationContext)
+                    }
                     HikePhase.NONE -> Unit
                 }
             }
@@ -87,6 +91,7 @@ class WearListenerService : WearableListenerService() {
         meta.trailName?.let { store.rename(pkg.summary.id, it) }
         pending.clear()
         HikeMarker.ended(applicationContext)
+        RoutingDatabase.cleanUpIfIdle(applicationContext)
         PhoneRepository.onHikeSaved(store.summaries())
         Log.i(TAG, "Saved hike ${pkg.summary.id}: ${pkg.track.size} points, ${pkg.waypoints.size} pins")
 

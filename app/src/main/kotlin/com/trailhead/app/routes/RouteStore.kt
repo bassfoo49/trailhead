@@ -28,7 +28,7 @@ class RouteStore(context: Context) {
             .orEmpty()
             .mapNotNull { f -> runCatching { TrailCodec.json.decodeFromString<RouteSummary>(f.readText()) }.getOrNull() }
             // Older summaries lack the gap and access flags, so read those routes once more.
-            .map { if (it.hasGaps == null) load(it.id)?.summary() ?: it else it }
+            .map { if (it.hasGaps == null || it.planned == null) load(it.id)?.summary() ?: it else it }
             .sortedByDescending { it.importedAtMs }
 
     fun load(id: String): SavedRoute? {
