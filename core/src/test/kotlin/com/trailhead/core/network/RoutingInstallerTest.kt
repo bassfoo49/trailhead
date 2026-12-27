@@ -40,6 +40,11 @@ class RoutingInstallerTest {
         assertEquals(StartupResult.OK, installer.onStartup(false))
     }
 
+    @Test fun firstInstallMeasuresRealFreeSpaceBeforeTheFolderExists() {
+        val fresh = RoutingInstaller(folder.root.resolve("routing/WA"), "WA", check = { _, _ -> null })
+        assertEquals(ImportOutcome.Installed(manifest("v1")), fresh.install(manifest("v1")) { "v1".byteInputStream() })
+    }
+
     @Test fun updateKeepsOldUntilRestartCheckPasses() {
         install("v1"); install("v2")
         assertTrue(installer.fileFor(manifest("v1")).exists())

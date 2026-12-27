@@ -73,9 +73,9 @@ class RoutingInstaller(
     /** [open] supplies the database bytes; it is streamed, never held in memory. */
     @Synchronized
     fun install(manifest: RoutingManifest, open: () -> InputStream): ImportOutcome {
+        dir.mkdirs() // first: a folder that does not exist reports no free space
         val current = state()
         rejection(manifest, current)?.let { return ImportOutcome.Rejected(it) }
-        dir.mkdirs()
         try {
             val digest = MessageDigest.getInstance("SHA-256")
             var size = 0L
