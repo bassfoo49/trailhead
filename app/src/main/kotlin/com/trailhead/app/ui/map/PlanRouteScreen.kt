@@ -1,5 +1,7 @@
 package com.trailhead.app.ui.map
 
+import androidx.compose.foundation.layout.height
+import com.trailhead.core.network.PlanDraft
 import android.graphics.Color
 import android.graphics.RectF
 import android.widget.Toast
@@ -66,28 +68,22 @@ import java.util.UUID
 /** Below this zoom too many segments would be in view to draw or tap. To be tuned on a phone. */
 private const val MIN_ZOOM = 13.0
 
-/** The unsaved plan, kept while the screen is closed or rotated. */
-private object PlanSession {
-    var plan by mutableStateOf<RoutePlan?>(null)
-}
-
-/** A trail to start planning from: drawn faintly and used to place the map. */
-object PlanGuide {
-    var lines: List<List<GeoPoint>> = emptyList()
-}
-
 private enum class Trim { START, END }
 
 /** Plan mode: tap connected segments of the network to build a route. */
 @Composable
-fun PlanRouteScreen(onClose: () -> Unit) {
+fun PlanRouteScreen(onClose: () -> Unit, embedded: Boolean = false) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val mapView = rememberMapViewWithLifecycle()
     val database by RoutingDatabase.status.collectAsStateWithLifecycle()
     val focus by MapFocus.current.collectAsStateWithLifecycle()
     val version = database.installed?.databaseVersion.orEmpty()
-    val plan = PlanSession.plan?.takeIf { it.networkVersion == version } ?: RoutePlan(version)
+    remember { PlanSession.load(context) }
+    val draft = PlanSession.draft?.takeIf { it.networkVersion == version } ?: PlanDraft(version)
+    val plan = remember(draft) { draft.plan }
+
+    fun change(next: RoutePlan) = PlanSession.update(context, draft.push(next))
 
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var style by remember { mutableStateOf<Style?>(null) }
@@ -101,19 +97,27 @@ fun PlanRouteScreen(onClose: () -> Unit) {
     var asking by remember { mutableStateOf<Pair<String, Set<Confirm>>?>(null) }
     var naming by remember { mutableStateOf<String?>(null) }
 
-    BackHandler(onBack = onClose)
+    // Back leaves full screen first, then closes the planner.
+    BackHandler {
+        if (!embedded && !PlanSession.fromTrailPage) PlanSession.fullScreen = false else onClose()
+    }
 
     DisposableEffect(mapView) {
+        mapView.keepTouchesFromParents() // inside Trails the page scrolls
         mapView.getMapAsync { m ->
-            val guide = PlanGuide.lines.firstOrNull()?.firstOrNull()
+            val guide = PlanSession.guide.firstOrNull()?.firstOrNull()
             val f = MapFocus.current.value
-            m.cameraPosition = when {
+            m.cameraPosition = PlanSession.camera ?: when {
                 guide != null -> CameraPosition.Builder().target(LatLng(guide.lat, guide.lon)).zoom(MIN_ZOOM + 0.5).build()
                 f != null -> CameraPosition.Builder().target(LatLng(f.lat, f.lon)).zoom(MIN_ZOOM + 0.5).build()
                 else -> MapViewport.camera
                     ?: CameraPosition.Builder().target(LatLng(47.3, -120.5)).zoom(6.0).build()
             }
-            m.addOnCameraIdleListener { MapViewport.camera = m.cameraPosition; moves++ }
+            m.addOnCameraIdleListener {
+                PlanSession.camera = m.cameraPosition
+                MapViewport.camera = m.cameraPosition
+                moves++
+            }
             m.addOnMapClickListener { at ->
                 val p = m.projection.toScreenLocation(at)
                 val r = 24f * context.resources.displayMetrics.density / 2
@@ -161,7 +165,7 @@ fun PlanRouteScreen(onClose: () -> Unit) {
         when (val result = plan.add(segment, confirmed, tapM)) {
             is AddResult.NeedsConfirmation -> asking = id to confirmed
             is AddResult.Added -> {
-                PlanSession.plan = result.plan
+                change(result.plan)
                 hint = if (result.plan.legs.last().againstOneway) "Added. This is one-way for walkers." else "Added"
             }
             is AddResult.Refused -> hint = when (result.reason) {
@@ -183,7 +187,7 @@ fun PlanRouteScreen(onClose: () -> Unit) {
             if (moved == null) {
                 hint = "Tap on the ${if (mode == Trim.START) "first" else "last"} stretch of your route"
             } else {
-                PlanSession.plan = moved
+                change(moved)
                 trim = null
                 hint = if (mode == Trim.START) "Start moved" else "End moved"
             }
@@ -211,7 +215,7 @@ fun PlanRouteScreen(onClose: () -> Unit) {
 
     // The catalog's line is only a faint guide, and cannot be tapped.
     LaunchedEffect(style, focus) {
-        style?.set("net-catalog", PlanGuide.lines.ifEmpty { focus?.lines.orEmpty() }.filter { it.size >= 2 }.map { part ->
+        style?.set("net-catalog", PlanSession.guide.ifEmpty { focus?.lines.orEmpty() }.filter { it.size >= 2 }.map { part ->
             Feature.fromGeometry(LineString.fromLngLats(part.map { Point.fromLngLat(it.lon, it.lat) }))
         })
     }
@@ -286,7 +290,7 @@ fun PlanRouteScreen(onClose: () -> Unit) {
                     scope.launch {
                         runCatching { RouteRepository.add(context, route) }
                             .onSuccess {
-                                PlanSession.plan = null
+                                PlanSession.update(context, null)
                                 Toast.makeText(context, "Saved to My routes", Toast.LENGTH_SHORT).show()
                                 onClose()
                             }
@@ -298,13 +302,21 @@ fun PlanRouteScreen(onClose: () -> Unit) {
         )
     }
 
-    Surface(Modifier.fillMaxSize()) {
-        Column(Modifier.safeDrawingPadding()) {
+    Surface(if (embedded) Modifier.fillMaxWidth() else Modifier.fillMaxSize()) {
+        Column(if (embedded) Modifier else Modifier.safeDrawingPadding()) {
             Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                 TextButton(onClick = onClose) { Text("Close") }
+                if (embedded || !PlanSession.fromTrailPage) {
+                    TextButton(onClick = { PlanSession.fullScreen = embedded }) {
+                        Text(if (embedded) "Full screen" else "Smaller map")
+                    }
+                }
                 Button(enabled = plan.legs.isNotEmpty(), onClick = { naming = "My route" }) { Text("Save") }
             }
-            AndroidView(factory = { mapView }, modifier = Modifier.weight(1f).fillMaxWidth())
+            AndroidView(
+                factory = { mapView },
+                modifier = if (embedded) Modifier.fillMaxWidth().height(360.dp) else Modifier.weight(1f).fillMaxWidth(),
+            )
             Column(Modifier.padding(12.dp)) {
                 Text("${Fmt.miles(plan.distanceM)}  \u00B7  $hint", style = MaterialTheme.typography.bodyMedium)
                 if (plan.legs.any { it.segment.access == "unknown" }) {
@@ -330,15 +342,15 @@ fun PlanRouteScreen(onClose: () -> Unit) {
                     TextButton(enabled = some, onClick = { trim = Trim.END; hint = "Tap where the route should end" }) {
                         Text("Set end")
                     }
-                    TextButton(enabled = some, onClick = { trim = null; PlanSession.plan = plan.turnBack() }) {
+                    TextButton(enabled = some, onClick = { trim = null; change(plan.turnBack()) }) {
                         Text("Turn back")
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     val some = plan.legs.isNotEmpty()
-                    TextButton(enabled = some, onClick = { PlanSession.plan = plan.undo() }) { Text("Undo") }
-                    TextButton(enabled = some, onClick = { PlanSession.plan = plan.reversed() }) { Text("Reverse") }
-                    TextButton(enabled = some, onClick = { PlanSession.plan = null }) { Text("Clear") }
+                    TextButton(enabled = draft.canUndo, onClick = { trim = null; PlanSession.update(context, draft.undo()) }) { Text("Undo") }
+                    TextButton(enabled = some, onClick = { change(plan.reversed()) }) { Text("Reverse") }
+                    TextButton(enabled = some, onClick = { change(RoutePlan(version)) }) { Text("Clear") }
                 }
             }
         }

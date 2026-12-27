@@ -4,10 +4,12 @@ import com.trailhead.core.geo.TrackMath
 import com.trailhead.core.model.RoutePoint
 import com.trailhead.core.model.SavedRoute
 import com.trailhead.core.model.SegmentRef
+import kotlinx.serialization.Serializable
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 /** One junction-to-junction stretch from the routing database. Points run from [fromNode] to [toNode]. */
+@Serializable
 data class NetworkSegment(
     val id: String,
     val wayId: Long,

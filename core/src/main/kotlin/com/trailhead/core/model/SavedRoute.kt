@@ -82,6 +82,8 @@ data class SavedRoute(
         pointCount = points.size,
         hasElevation = hasElevation,
         elevationEstimated = elevationEstimated,
+        hasGaps = hasGaps,
+        hasProhibited = hasProhibited,
     )
 
     /** The route as track points, so the same distance and elevation-profile code can use it. */
@@ -101,4 +103,7 @@ data class RouteSummary(
     val pointCount: Int,
     val hasElevation: Boolean,
     val elevationEstimated: Boolean = false,
+    /** Null in summaries written before these were kept. */
+    val hasGaps: Boolean? = null,
+    val hasProhibited: Boolean? = null,
 )

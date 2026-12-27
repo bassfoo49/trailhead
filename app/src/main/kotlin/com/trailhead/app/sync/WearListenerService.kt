@@ -34,6 +34,11 @@ class WearListenerService : WearableListenerService() {
                 if (before != HikePhase.ACTIVE && PhoneRepository.live.value.phase == HikePhase.ACTIVE) {
                     PhoneRepository.noteHikeStarted(applicationContext)
                 }
+                when (PhoneRepository.live.value.phase) {
+                    HikePhase.ACTIVE -> HikeMarker.seen(applicationContext)
+                    HikePhase.ENDED -> HikeMarker.ended(applicationContext)
+                    HikePhase.NONE -> Unit
+                }
             }
             .onFailure { Log.w(TAG, "Bad telemetry packet", it) }
     }
@@ -81,6 +86,7 @@ class WearListenerService : WearableListenerService() {
         // A hike that followed a route takes the trail's name, in the list as well as on its detail page.
         meta.trailName?.let { store.rename(pkg.summary.id, it) }
         pending.clear()
+        HikeMarker.ended(applicationContext)
         PhoneRepository.onHikeSaved(store.summaries())
         Log.i(TAG, "Saved hike ${pkg.summary.id}: ${pkg.track.size} points, ${pkg.waypoints.size} pins")
 

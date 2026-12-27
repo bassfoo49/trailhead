@@ -139,6 +139,13 @@ private fun RouteRow(route: RouteSummary, following: Boolean, watchConfirmed: Bo
                 },
                 style = MaterialTheme.typography.bodyMedium,
             )
+            if (route.hasProhibited == true) {
+                Text(
+                    "Includes prohibited paths",
+                    color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelMedium,
+                )
+            }
+            if (route.hasGaps == true) Text("Has gaps", style = MaterialTheme.typography.labelMedium)
             if (following) {
                 Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)) {
                     Text(

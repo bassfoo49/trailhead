@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -18,7 +17,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.trailhead.app.routing.RoutingDatabase
-import com.trailhead.app.ui.map.PlanGuide
 
 /** Manual import of the routing database prepared on a computer. */
 @Composable
@@ -37,15 +35,9 @@ fun RoutingDatabaseSection() {
                 style = MaterialTheme.typography.titleSmall,
             )
             status.message?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
-            if (status.installed != null) {
-                OutlinedButton(enabled = !status.busy, onClick = {
-                    PlanGuide.lines = emptyList()
-                    RoutingDatabase.setPlanning(true)
-                }) {
-                    Text("Plan a route")
-                }
-            }
-            Button(enabled = !status.busy, onClick = { picker.launch(arrayOf("*/*")) }) { Text("Import database") }
+            val planning by RoutingDatabase.planning.collectAsStateWithLifecycle()
+            if (planning) Text("Close the planner to import.", style = MaterialTheme.typography.bodySmall)
+            Button(enabled = !status.busy && !planning, onClick = { picker.launch(arrayOf("*/*")) }) { Text("Import database") }
         }
     }
 }

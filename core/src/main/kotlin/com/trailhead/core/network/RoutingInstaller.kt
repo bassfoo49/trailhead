@@ -115,7 +115,7 @@ class RoutingInstaller(
         m.format != 1 || m.schemaVersion !in 1..2 -> "This database needs a different version of the app."
         m.state != state -> "This database is for ${m.state}, not $state."
         !m.sha256.matches(Regex("[0-9a-f]{64}")) || m.sizeBytes <= 0 -> "The manifest is not valid."
-        current.previous != null -> "Restart the app to finish the last update first."
+        current.previous != null -> "Finish the last update first: restart the app when no hike is running."
         current.active?.sha256 == m.sha256 && check(fileFor(m), m) == null -> "This database is already installed."
         freeBytes() < m.sizeBytes + STORAGE_MARGIN_BYTES -> "There is not enough free storage."
         else -> null

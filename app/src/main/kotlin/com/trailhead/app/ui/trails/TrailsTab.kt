@@ -305,6 +305,8 @@ fun TrailsTab(onRouteFollowed: () -> Unit, onShowOnMap: () -> Unit) {
 
         item { CatalogStatus(catalogState, onRetry = { TrailCatalogs.retry(context) }) }
 
+        item { PlannerSection() }
+
         item {
             OutlinedTextField(
                 value = query,

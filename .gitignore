@@ -18,3 +18,8 @@ tools/osm_pipeline/connectors/out/
 # Large OSM datasets and generated databases
 *.osm.pbf
 *.sqlite
+
+# Gradle user-home folders that landed in the project (gradle/wrapper is still tracked)
+/wrapper/
+/native/
+/android/

@@ -31,7 +31,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.trailhead.app.routing.RoutingDatabase
-import com.trailhead.app.ui.map.PlanGuide
+import com.trailhead.app.ui.map.PlanSession
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -87,8 +87,7 @@ fun TrailContextCard(
                 val database by RoutingDatabase.status.collectAsStateWithLifecycle()
                 if (database.installed != null) {
                     OutlinedButton(onClick = {
-                        PlanGuide.lines = context.trails.firstOrNull { it.role == ContextRole.SELECTED }?.lines.orEmpty()
-                        RoutingDatabase.setPlanning(true)
+                        PlanSession.open(context.trails.firstOrNull { it.role == ContextRole.SELECTED }?.lines.orEmpty())
                     }) { Text("Plan here") }
                 }
             }

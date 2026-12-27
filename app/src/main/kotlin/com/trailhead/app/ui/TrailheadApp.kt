@@ -1,5 +1,7 @@
 package com.trailhead.app.ui
 
+import com.trailhead.app.sync.HikeMarker
+import com.trailhead.app.ui.map.PlanSession
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.trailhead.app.ui.map.PlanRouteScreen
 import com.trailhead.app.routing.RoutingDatabase
@@ -62,7 +64,7 @@ fun TrailheadApp() {
         RouteRepository.refresh(context)
         OfflineMaps.ensureBaseMap(context) // downloads the basic map on Wi-Fi if it is not there yet
         PhoneRepository.loadPending(context) // pins and photos added during a hike that was still running
-        RoutingDatabase.start(context, hikeActive = PhoneRepository.live.value.phase != HikePhase.NONE)
+        RoutingDatabase.start(context, hikeActive = PhoneRepository.live.value.phase != HikePhase.NONE || HikeMarker.running(context))
     }
 
     val planning by RoutingDatabase.planning.collectAsStateWithLifecycle()
@@ -93,5 +95,5 @@ fun TrailheadApp() {
         }
     }
     // Drawn over the app, so the page underneath is still there when planning closes.
-    if (planning) PlanRouteScreen(onClose = { RoutingDatabase.setPlanning(false) })
+    if (planning && PlanSession.fullScreen) PlanRouteScreen(onClose = { RoutingDatabase.setPlanning(false) })
 }
