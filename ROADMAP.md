@@ -22,7 +22,7 @@ Updated 2026-12-26. Order reflects **value to hiking against risk**, and the own
 | Fix slice: plan persistence and undo, route flags, planner inside Trails, database cleanup during hikes | Build passed; phone checks pending |
 
 ## Current
-- **Milestone 3B: physical validation and stabilization.** Batches 1 and 2, layout moves and route editing are pushed; phone checks are pending.
+- **Milestone 3B: physical validation and stabilization.** Batches 1 and 2, layout moves, route editing and the My routes button changes are pushed; phone checks are pending.
 - Remaining feedback items: Safety settings (design first), Preferences, route groups (later).
 - **Milestone 2B:** conditional geographic validation pass; closure remains undecided.
 - **Step 1 fixes:** phone verification not on record.
