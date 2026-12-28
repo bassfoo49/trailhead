@@ -34,6 +34,14 @@ data class HikePackage(
     val telemetrySamples: List<WatchTelemetry> = emptyList(),
     /** GPX 1.1 export of the walked track + waypoints (shareable / used in overdue SMS link). */
     val gpxXml: String? = null,
+    /** Times when nothing was recorded; the track must not be joined across them. */
+    val gaps: List<TrackGap> = emptyList(),
 ) {
     companion object { const val SCHEMA_VERSION = 1 }
 }
+
+@Serializable
+enum class GapReason { PAUSED, INTERRUPTED }
+
+@Serializable
+data class TrackGap(val startMs: Long, val endMs: Long, val reason: GapReason)

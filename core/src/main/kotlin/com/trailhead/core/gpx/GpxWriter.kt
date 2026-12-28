@@ -1,5 +1,6 @@
 package com.trailhead.core.gpx
 
+import com.trailhead.core.model.TrackGap
 import com.trailhead.core.model.TrackPoint
 import com.trailhead.core.model.Waypoint
 import java.time.Instant
@@ -12,6 +13,7 @@ object GpxWriter {
         track: List<TrackPoint>,
         waypoints: List<Waypoint>,
         creator: String = "Trailhead",
+        gaps: List<TrackGap> = emptyList(),
     ): String {
         val sb = StringBuilder(track.size * 170 + waypoints.size * 200 + 600)
         sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
@@ -32,7 +34,13 @@ object GpxWriter {
         }
 
         sb.append("  <trk><name>").append(escape(name)).append("</name><trkseg>\n")
+        var previous: TrackPoint? = null
         for (p in track) {
+            val before = previous
+            if (before != null && gaps.any { before.timestampMs <= it.startMs && p.timestampMs >= it.endMs }) {
+                sb.append("  </trkseg><trkseg>\n")
+            }
+            previous = p
             sb.append("    <trkpt lat=\"").append(coord(p.latitude)).append("\" lon=\"").append(coord(p.longitude)).append("\">")
             p.bestAltitudeM?.takeIf { it.isFinite() }?.let { sb.append("<ele>").append(meters(it)).append("</ele>") }
             sb.append("<time>").append(iso(p.timestampMs)).append("</time>")

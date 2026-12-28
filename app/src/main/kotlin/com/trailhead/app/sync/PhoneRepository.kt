@@ -111,9 +111,8 @@ object PhoneRepository {
     }
 
     private suspend fun persistPending(context: Context) = withContext(Dispatchers.IO) {
-        PendingHikeStore(context.applicationContext).save(
-            HikeMeta(phonePins = _phonePins.value, pinPhotos = _pinPhotos.value)
-        )
+        val store = PendingHikeStore(context.applicationContext)
+        store.save(store.load().copy(phonePins = _phonePins.value, pinPhotos = _pinPhotos.value)) // keeps the route name
     }
 
     // ---- saved hikes ----

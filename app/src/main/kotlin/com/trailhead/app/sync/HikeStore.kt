@@ -1,5 +1,7 @@
 package com.trailhead.app.sync
 
+import com.trailhead.core.recording.DurableFile
+import com.trailhead.core.recording.SafeImport
 import android.content.Context
 import com.trailhead.app.photos.PhotoStore
 import com.trailhead.core.model.HikeMeta
@@ -21,15 +23,6 @@ class HikeStore(context: Context) {
     private val appContext = context.applicationContext
     private val dir = File(context.filesDir, "hikes").apply { mkdirs() }
     private val trashDir = File(context.filesDir, "hikes-trash").apply { mkdirs() }
-
-    fun save(pkg: HikePackage) {
-        val id = pkg.summary.id
-        require(SAFE_ID.matches(id)) { "Unsafe hike id" }
-        writeAtomically(File(dir, "$id.json"), TrailCodec.encode(pkg))
-        pkg.gpxXml?.let { writeAtomically(File(dir, "$id.gpx"), it.toByteArray()) }
-        // The summary is written last, so a hike never shows in the list before its data is complete.
-        writeAtomically(File(dir, "$id.summary.json"), TrailCodec.json.encodeToString(pkg.summary).toByteArray())
-    }
 
     fun summaries(): List<HikeSummary> =
         dir.listFiles { f -> f.name.endsWith(SUMMARY_SUFFIX) }
@@ -83,12 +76,16 @@ class HikeStore(context: Context) {
     /** Permanently deletes one trashed hike. */
     fun purgeFromTrash(id: String) {
         if (!SAFE_ID.matches(id)) return
+        SafeImport(appContext.filesDir).writeReceipt(id) // so a redelivery cannot bring it back
         deletePhotos(readMeta(File(trashDir, "$id$META_SUFFIX")))
         FILE_SUFFIXES.forEach { File(trashDir, id + it).delete() }
     }
 
     /** Permanently deletes everything in the trash. */
     fun purgeAllTrash() {
+        val importer = SafeImport(appContext.filesDir)
+        trashDir.list().orEmpty().filter { it.endsWith(SUMMARY_SUFFIX) }
+            .forEach { importer.writeReceipt(it.removeSuffix(SUMMARY_SUFFIX)) }
         trashDir.listFiles().orEmpty()
             .filter { it.name.endsWith(META_SUFFIX) }
             .forEach { deletePhotos(readMeta(it)) }
@@ -118,12 +115,7 @@ class HikeStore(context: Context) {
     }
 
     private fun writeAtomically(target: File, bytes: ByteArray) {
-        val tmp = File(dir, target.name + ".tmp")
-        tmp.writeBytes(bytes)
-        if (!tmp.renameTo(target)) {
-            target.delete()
-            tmp.renameTo(target)
-        }
+        DurableFile.write(target, bytes)
     }
 
     private companion object {

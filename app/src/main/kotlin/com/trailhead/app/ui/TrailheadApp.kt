@@ -66,6 +66,7 @@ fun TrailheadApp() {
         OfflineMaps.ensureBaseMap(context) // downloads the basic map on Wi-Fi if it is not there yet
         PhoneRepository.loadPending(context) // pins and photos added during a hike that was still running
         RoutingDatabase.start(context, hikeActive = PhoneRepository.live.value.phase != HikePhase.NONE || HikeMarker.running(context))
+        com.trailhead.app.sync.PackageInbox.retryWaiting(context)
     }
 
     val planning by RoutingDatabase.planning.collectAsStateWithLifecycle()

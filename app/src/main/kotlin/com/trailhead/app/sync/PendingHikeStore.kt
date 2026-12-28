@@ -30,9 +30,17 @@ class PendingHikeStore(context: Context) {
         }
     }
 
-    /** Forgets the pending data but keeps its photo files, because a hike now owns them. */
-    fun clear() {
-        file.delete()
+    /** Drops what a saved hike now owns (photo files stay). A retry leaves the route name alone. */
+    fun remove(saved: HikeMeta, fresh: Boolean) {
+        val now = load()
+        val pinIds = saved.phonePins.map { it.id }.toSet()
+        val left = now.copy(
+            trailName = if (fresh) null else now.trailName,
+            trailheadPhoto = now.trailheadPhoto.takeIf { it != saved.trailheadPhoto },
+            phonePins = now.phonePins.filterNot { it.id in pinIds },
+            pinPhotos = now.pinPhotos - saved.pinPhotos.keys,
+        )
+        if (left == HikeMeta()) file.delete() else save(left)
     }
 
     /** Throws the pending data away together with its photos. */

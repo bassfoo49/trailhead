@@ -56,7 +56,7 @@ class WearListenerService : WearableListenerService() {
                 when {
                     path == DataLayerContract.DATA_PLANNED_DISTANCE_ACK -> handleProgressAck(item)
                     path.startsWith(DataLayerContract.DATA_PENDING_WAYPOINT) -> handleWaypoint(item)
-                    path.startsWith(DataLayerContract.DATA_HIKE_PACKAGE) -> handlePackage(item)
+                    path.startsWith(DataLayerContract.DATA_HIKE_PACKAGE) -> PackageInbox.handle(applicationContext, item)
                 }
             } catch (e: Exception) {
                 Log.w(TAG, "Failed to handle $path", e)
@@ -73,33 +73,6 @@ class WearListenerService : WearableListenerService() {
     private fun handleWaypoint(item: DataItem) {
         val bytes = DataMapItem.fromDataItem(item).dataMap.getByteArray(DataLayerContract.KEY_JSON) ?: return
         PhoneRepository.onWaypoint(TrailCodec.decodeWaypoint(bytes))
-    }
-
-    private fun handlePackage(item: DataItem) {
-        val client = Wearable.getDataClient(this)
-        val asset = DataMapItem.fromDataItem(item).dataMap.getAsset(DataLayerContract.ASSET_PACKAGE) ?: return
-        val bytes = Tasks.await(client.getFdForAsset(asset)).inputStream.use { it.readBytes() }
-        val pkg = TrailCodec.decodePackage(bytes)
-
-        val store = HikeStore(applicationContext)
-        store.save(pkg)
-        // Photos and pins the user added on the phone during the hike now belong to this hike.
-        val pending = PendingHikeStore(applicationContext)
-        val meta = pending.load()
-        store.saveMeta(pkg.summary.id, meta)
-        // A hike that followed a route takes the trail's name, in the list as well as on its detail page.
-        meta.trailName?.let { store.rename(pkg.summary.id, it) }
-        pending.clear()
-        HikeMarker.ended(applicationContext)
-        RoutingDatabase.cleanUpIfIdle(applicationContext)
-        PhoneRepository.onHikeSaved(store.summaries())
-        Log.i(TAG, "Saved hike ${pkg.summary.id}: ${pkg.track.size} points, ${pkg.waypoints.size} pins")
-
-        // The hike is safely stored, so free the watch-side sync queue.
-        val host = item.uri.host ?: return
-        val base = Uri.Builder().scheme("wear").authority(host)
-        Tasks.await(client.deleteDataItems(base.path(DataLayerContract.DATA_PENDING_WAYPOINT).build(), DataClient.FILTER_PREFIX))
-        Tasks.await(client.deleteDataItems(item.uri))
     }
 
     private companion object {
