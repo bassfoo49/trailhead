@@ -1,5 +1,8 @@
 package com.trailhead.wear.service
 
+import androidx.health.services.client.data.DataPointContainer
+import com.trailhead.core.model.TrackPoint
+import kotlin.math.abs
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -95,6 +98,10 @@ class ExerciseService : Service() {
     @Volatile private var sending = false
     private var finishing = false
 
+    private var session = 0
+    private var bootMs = 0L
+    private val pressureLog = ArrayDeque<Pair<Long, Double>>() // for samples that arrive late
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
@@ -147,6 +154,9 @@ class ExerciseService : Service() {
         debugOffsetUntilMs = 0L
         lastLoggedLevel = StormAlertLevel.NONE
         finishing = false
+        session++
+        bootMs = System.currentTimeMillis() - SystemClock.elapsedRealtime()
+        pressureLog.clear()
         ExerciseRepository.reset()
         val startedAtMs = System.currentTimeMillis()
         HikeRecorder.shared.reset(startedAtMs)
@@ -217,9 +227,12 @@ class ExerciseService : Service() {
             shutdown()
             return
         }
+        val ending = session
         scope.launch {
             runCatching { exerciseClient.endExerciseAsync().await() }
-            finishUp()
+            // The ENDED update carries the last samples and finishes the hike; this is the fallback.
+            delay(END_UPDATE_WAIT_MS)
+            if (ending == session) finishUp()
         }
     }
 
@@ -337,6 +350,12 @@ class ExerciseService : Service() {
         val newGain = metrics.getData(DataType.ELEVATION_GAIN_TOTAL)?.total
             ?: if (gainDeltas.isNotEmpty()) accGainM else null
 
+        val changedAtMs = checkpoint?.time?.toEpochMilli()
+        if (changedAtMs != null && (hsState.isPaused || hsState == HsExerciseState.ACTIVE)) {
+            HikeRecorder.shared.setPaused(hsState.isPaused, changedAtMs)
+        }
+        recordLocations(metrics)
+
         ExerciseRepository.update { s ->
             val coreState = when {
                 hsState.isEnded -> ExerciseState.ENDED
@@ -366,6 +385,38 @@ class ExerciseService : Service() {
         if (hsState.isEnded) finishUp()
     }
 
+    /** Keeps every delivered sample: with the screen off they arrive in batches. */
+    private fun recordLocations(metrics: DataPointContainer) {
+        val fixes = metrics.getData(DataType.LOCATION)
+        if (fixes.isEmpty()) return
+        val heart = metrics.getData(DataType.HEART_RATE_BPM)
+        val speeds = metrics.getData(DataType.SPEED)
+        fun timeOf(fromBoot: Duration) = bootMs + fromBoot.toMillis()
+        val points = fixes.map { fix ->
+            val t = timeOf(fix.timeDurationFromBoot)
+            val altitude = fix.value.altitude.takeIf { it.isFinite() && it > -1_000.0 && it < 12_000.0 }
+            val pressure = pressureLog.minByOrNull { abs(it.first - t) }?.takeIf { abs(it.first - t) <= MATCH_PRESSURE_MS }
+            TrackPoint(
+                timestampMs = t,
+                latitude = fix.value.latitude,
+                longitude = fix.value.longitude,
+                altitudeGpsM = altitude,
+                altitudeBaroM = pressure?.let { baroAltitude.altitudeM(it.second) },
+                horizontalAccuracyM = (fix.accuracy as? LocationAccuracy)?.horizontalPositionErrorMeters
+                    ?.toFloat()?.takeIf { it.isFinite() && it >= 0f && it < 10_000f },
+                speedMps = speeds.minByOrNull { abs(timeOf(it.timeDurationFromBoot) - t) }
+                    ?.takeIf { abs(timeOf(it.timeDurationFromBoot) - t) <= MATCH_SAMPLE_MS }?.value?.toFloat(),
+                heartRateBpm = heart.minByOrNull { abs(timeOf(it.timeDurationFromBoot) - t) }
+                    ?.takeIf { abs(timeOf(it.timeDurationFromBoot) - t) <= MATCH_SAMPLE_MS }?.value?.roundToInt(),
+            )
+        }
+        val kept = HikeRecorder.shared.addPoints(points)
+        val now = System.currentTimeMillis()
+        Log.i("TrailheadGps", "batch=${points.size} kept=$kept " +
+            "span=${(points.maxOf { it.timestampMs } - points.minOf { it.timestampMs }) / 1000}s " +
+            "oldest=${(now - points.minOf { it.timestampMs }) / 1000}s ago")
+    }
+
     /** Active duration anchored to Health Services' checkpoint, so it matches the watch's own timer. */
     private fun elapsedNow(state: ExerciseState): Long {
         val cp = checkpoint ?: return 0L
@@ -385,7 +436,7 @@ class ExerciseService : Service() {
                 }
                 val snapshot = ExerciseRepository.snapshot.value
                 val telemetry = TelemetryMapper.fromSnapshot(snapshot, snapshot.clockMs, batteryPct = batteryPercent())
-                HikeRecorder.shared.record(snapshot, telemetry)
+                HikeRecorder.shared.record(snapshot, telemetry, takePoint = false)
 
                 tick++
                 val live = snapshot.state == ExerciseState.ACTIVE || snapshot.state == ExerciseState.PAUSED
@@ -442,6 +493,8 @@ class ExerciseService : Service() {
 
     private fun onPressure(tMs: Long, rawHpa: Double) {
         latestPressureHpa = rawHpa
+        pressureLog.addLast(tMs to rawHpa)
+        if (pressureLog.size > PRESSURE_LOG_SIZE) pressureLog.removeFirst()
         val effective = if (System.currentTimeMillis() < debugOffsetUntilMs) rawHpa + debugOffsetHpa else rawHpa
         val assessment = detector.update(tMs, effective, latestGpsAltitudeM)
         publishPressure(effective, rawHpa, assessment)
@@ -558,6 +611,10 @@ class ExerciseService : Service() {
         private const val NOTIFICATION_ID = 1001
         private const val STORM_NOTIFICATION_ID = 1002
         private const val CALIBRATION_MAX_ACCURACY_M = 30f
+        private const val END_UPDATE_WAIT_MS = 3_000L
+        private const val MATCH_PRESSURE_MS = 30_000L
+        private const val MATCH_SAMPLE_MS = 10_000L
+        private const val PRESSURE_LOG_SIZE = 3_000
         private const val TELEMETRY_EVERY_TICKS = 3 // one packet to the phone every 3 s
         private const val PRESSURE_PERIOD_US = 5_000_000
         private const val PRESSURE_MAX_LATENCY_US = 30_000_000

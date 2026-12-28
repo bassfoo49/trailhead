@@ -39,41 +39,24 @@ class HikeRecorder(
     private val _recording = MutableStateFlow(Recording())
     val recording: StateFlow<Recording> = _recording.asStateFlow()
 
-    private var lastPointMs = NONE
-    private var lastLat: Double? = null
-    private var lastLon: Double? = null
+    private val pauses = mutableListOf<LongRange>()
+    private var pausedAtMs: Long? = null
     private var lastSampleMs = NONE
 
     fun reset(startedAtMs: Long = 0L) {
         _recording.value = Recording(startedAtMs = startedAtMs)
-        lastPointMs = NONE
-        lastLat = null
-        lastLon = null
+        pauses.clear()
+        pausedAtMs = null
         lastSampleMs = NONE
     }
 
     /** Call about once per second. Only an ACTIVE hike records; paused time is skipped. */
-    fun record(s: ExerciseSnapshot, telemetry: WatchTelemetry) {
+    fun record(s: ExerciseSnapshot, telemetry: WatchTelemetry, takePoint: Boolean = true) {
         if (s.state != ExerciseState.ACTIVE) return
         val nowMs = telemetry.timestampMs
         val lat = s.latitude
         val lon = s.longitude
 
-        val point = if (lat != null && lon != null &&
-            (lastPointMs == NONE || nowMs - lastPointMs >= MIN_POINT_INTERVAL_MS) &&
-            (lat != lastLat || lon != lastLon)
-        ) {
-            TrackPoint(
-                timestampMs = nowMs,
-                latitude = lat,
-                longitude = lon,
-                altitudeGpsM = s.gpsAltitudeM,
-                altitudeBaroM = s.baroAltitudeM,
-                horizontalAccuracyM = s.horizontalAccuracyM,
-                speedMps = s.speedMps?.toFloat(),
-                heartRateBpm = s.heartRateBpm,
-            )
-        } else null
         val takeSample = lastSampleMs == NONE || nowMs - lastSampleMs >= SAMPLE_INTERVAL_MS
         val hr = s.heartRateBpm
         val fall = s.storm?.deltaHpa?.takeIf { it < 0 }?.let { (-it).toFloat() }
@@ -81,7 +64,6 @@ class HikeRecorder(
         _recording.update { r ->
             r.copy(
                 startedAtMs = if (r.startedAtMs == 0L) nowMs else r.startedAtMs,
-                track = if (point != null) appendCapped(r.track, point, maxTrackPoints) else r.track,
                 samples = if (takeSample) appendCapped(r.samples, telemetry, maxSamples) else r.samples,
                 hrSum = if (hr != null) r.hrSum + hr else r.hrSum,
                 hrCount = if (hr != null) r.hrCount + 1 else r.hrCount,
@@ -89,12 +71,54 @@ class HikeRecorder(
                 maxPressureDropHpa = if (fall != null) maxOf(r.maxPressureDropHpa ?: 0f, fall) else r.maxPressureDropHpa,
             )
         }
-        if (point != null) {
-            lastPointMs = nowMs
-            lastLat = lat
-            lastLon = lon
-        }
         if (takeSample) lastSampleMs = nowMs
+        if (takePoint && lat != null && lon != null) {
+            addPoints(listOf(TrackPoint(
+                timestampMs = nowMs, latitude = lat, longitude = lon,
+                altitudeGpsM = s.gpsAltitudeM, altitudeBaroM = s.baroAltitudeM,
+                horizontalAccuracyM = s.horizontalAccuracyM, speedMps = s.speedMps?.toFloat(),
+                heartRateBpm = s.heartRateBpm,
+            )))
+        }
+    }
+
+    /** Times are when Health Services changed state, so late samples are judged correctly. */
+    fun setPaused(paused: Boolean, atMs: Long) {
+        val since = pausedAtMs
+        if (paused && since == null) pausedAtMs = atMs
+        if (!paused && since != null) {
+            pauses += since..atMs
+            pausedAtMs = null
+        }
+    }
+
+    /**
+     * Adds GPS samples by their own time. Duplicates and samples closer than the interval to a kept
+     * point are skipped; late ones are inserted in order. Returns how many were kept.
+     */
+    fun addPoints(points: List<TrackPoint>): Int {
+        var kept = 0
+        var track = _recording.value.track
+        for (p in points.sortedBy { it.timestampMs }) {
+            val t = p.timestampMs
+            if (pauses.any { t > it.first && t < it.last } || pausedAtMs?.let { t > it } == true) continue
+            var at = track.size
+            while (at > 0 && track[at - 1].timestampMs > t) at--
+            val before = track.getOrNull(at - 1)
+            val after = track.getOrNull(at)
+            if (before != null && (t - before.timestampMs < MIN_POINT_INTERVAL_MS ||
+                    (before.latitude == p.latitude && before.longitude == p.longitude))) continue
+            if (after != null && after.timestampMs - t < MIN_POINT_INTERVAL_MS) continue
+            // Thin only once the point is accepted, so spacing is judged against the true neighbours.
+            if (track.size >= maxTrackPoints) {
+                track = track.filterIndexed { i, _ -> i % 2 == 0 }
+                at = track.indexOfLast { it.timestampMs <= t } + 1
+            }
+            track = ArrayList<TrackPoint>(track.size + 1).apply { addAll(track); add(at, p) }
+            kept++
+        }
+        if (kept > 0) _recording.update { it.copy(track = track) }
+        return kept
     }
 
     fun addWaypoint(waypoint: Waypoint) {
