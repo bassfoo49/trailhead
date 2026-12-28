@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -141,19 +142,18 @@ fun MyRoutesSection(onFollowed: () -> Unit) {
 
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            PlannerSection()
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = if (routes.isEmpty()) "No routes yet" else "${routes.size} route${if (routes.size == 1) "" else "s"}",
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.weight(1f),
-                )
+            // Plan a route and Import GPX share a row; an open planner appears below it.
+            PlannerSection {
                 Button(onClick = { picker.launch(arrayOf("*/*")) }) {
                     Icon(Icons.Default.FileUpload, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text("Import GPX")
                 }
             }
+            Text(
+                text = if (routes.isEmpty()) "No routes yet" else "${routes.size} route${if (routes.size == 1) "" else "s"}",
+                style = MaterialTheme.typography.titleMedium,
+            )
             if (routes.isEmpty()) {
                 Text(
                     "Import a .gpx file from your Files or a download. Follow it to see it on the map in orange and on your watch, " +
@@ -208,7 +208,6 @@ private fun RouteRow(route: RouteSummary, following: Boolean, watchConfirmed: Bo
                 )
             }
             if (route.hasGaps == true) Text("Has gaps", style = MaterialTheme.typography.labelMedium)
-            onEdit?.let { TextButton(onClick = it) { Text("Edit") } }
             if (following) {
                 Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)) {
                     Text(
@@ -225,6 +224,9 @@ private fun RouteRow(route: RouteSummary, following: Boolean, watchConfirmed: Bo
             }
         }
         if (following) OutlinedButton(onClick = onStop) { Text("Stop") } else Button(onClick = onFollow) { Text("Follow") }
+        onEdit?.let {
+            IconButton(onClick = it) { Icon(Icons.Default.Edit, contentDescription = "Edit ${route.name}") }
+        }
         IconButton(onClick = onDelete) { Icon(Icons.Default.Delete, contentDescription = "Delete ${route.name}") }
     }
 }

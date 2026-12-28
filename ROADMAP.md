@@ -22,14 +22,14 @@ Updated 2026-12-26. Order reflects **value to hiking against risk**, and the own
 | Fix slice: plan persistence and undo, route flags, planner inside Trails, database cleanup during hikes | Build passed; phone checks pending |
 
 ## Current
-- **Experimentation with the Milestone 3A build.** No further slice is authorized.
-- Phone checks and a real hike; a usability list from the owner is expected.
+- **Milestone 3B: physical validation and stabilization.** Batches 1 and 2, layout moves and route editing are pushed; phone checks are pending.
+- Remaining feedback items: Safety settings (design first), Preferences, route groups (later).
 - **Milestone 2B:** conditional geographic validation pass; closure remains undecided.
 - **Step 1 fixes:** phone verification not on record.
 - **Backups:** owner confirms independent PBF and SQLite backups; copied-file locations and hashes are not recorded.
 
 ## Still open from Milestone 3A
-- Approve or reject the test connector; review criteria for any others.
+- Test connector: postponed by the owner. Review criteria for any others.
 - One shared Browse and Plan map: the trail page map is still separate from the planner.
 - Tune zoom, feature and tap limits on the phone.
 - Mid-segment joins, earlier-route touch behavior, foot one-way policy (today a note only).

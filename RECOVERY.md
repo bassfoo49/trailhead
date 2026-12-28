@@ -12,7 +12,7 @@ In this order:
 
 **A new conversation starts with an empty sandbox.** It has no outputs and no uploads. The owner must provide the files.
 
-**State (2026-12-26).** Milestone 3A and a follow-up fix slice are built and pushed; the full Gradle command passed; see PROJECT_STATE.md section 2 for what is and is not verified. Git is the only complete copy: the zips delivered for this work are not replayed by section 4B.
+**State (2026-12-26).** Milestone 3A is built and Milestone 3B stabilization is under way; the last reported build pass was at `0d5dcf6`; see PROJECT_STATE.md section 2 for what is and is not verified. Git is the only complete copy: the zips delivered for this work are not replayed by section 4B.
 
 ## 2. What must be preserved
 
@@ -102,8 +102,8 @@ Command in DATASETS.md section 3. On 2026-12-22 it reproduced all three shipped 
 
 ## 5. Verifying a rebuild
 
-**Files** (as of 2026-12-26, after the fix slice)
-- Kotlin: 149 main files (core 51, app 68, wear 30) and 49 test files with 360 `@Test`.
+**Files** (as of 2026-12-26, after `9bca6de`)
+- Kotlin: 151 main files (core 53, app 68, wear 30) and 51 test files with 372 `@Test`.
 - Assets: exactly three CSVs, all `v2.2`, matching the sizes and SHA-256 values in DATASETS.md (CRLF conversion changes both).
 - No file name containing `Overpass`.
 
@@ -149,7 +149,7 @@ The sandbox has been wiped twice during this project. The second time was in the
 
 ## 9. The OSM network pipeline
 
-The repository is `bassfoo49/trailhead`. It was recorded as private, but cloned without a login on 2026-12-26; check its visibility. Commands run from its root unless noted. They are copied from the pipeline documents and were **not rerun** for this update.
+The repository is `bassfoo49/trailhead`. It is public, and the owner has chosen to keep it so for now; never commit personal data, databases or keys. Commands run from its root unless noted. They are copied from the pipeline documents and were **not rerun** for this update.
 
 **Expiring artifacts.** `wa-trail-network` (database) is kept 14 days from the 2A run; retention of the report artifacts is not recorded. The snapshot is dated 2026-12-22, so expiry is no earlier than about 2027-01-05. The exact run date is not recorded. Download now:
 

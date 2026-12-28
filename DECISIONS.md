@@ -338,3 +338,18 @@ The owner authorized the first slice, then told Claude to divide the work and bu
 - Full-screen planner as an interim step toward Decision 5.
 
 **Fix slice (2026-12-26).** The owner asked for the "needs fixing or finishing" list to be addressed. Claude's choices, not separately approved: a hike is assumed running for 24 h after the phone last heard from it; 50 undo states; planner embedded in the Trails list with a full-screen option, opening full screen from a trail page; Gradle user-home folders untracked but left in history.
+
+### Milestone 3B decisions (2026-12-26)
+
+**Owner**
+- Remove the previous database version after successful post-restart validation, when idle (no fixed delay wanted).
+- Required import storage is calculated from the file size, with a safety margin.
+- Keep the 50-step Undo limit and the confirmations for restricted and discouraged paths.
+- Route editing asks Save Original or Save Copy, default Copy. Imported GPX routes are view-and-follow only for now.
+- Search shows 5 results, then 5 more; Clear removes results and keeps the search text. Keep the road switch.
+- Back: without a hike, other tabs return to Trails and Trails exits; during a hike, Hike takes that role. Leaving never stops recording.
+- Route groups are deferred. The test connector is postponed. The repository stays public for now.
+
+**Claude's figures and choices, not separately approved**
+- Tap margin 6 dp. Margin is the larger of 100 MB or a tenth of the file. A 24 h fallback applies only if a hike end is never received.
+- Editing requires the rebuilt line to match the saved one within 2 m.
