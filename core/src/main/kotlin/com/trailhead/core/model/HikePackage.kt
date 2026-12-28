@@ -18,6 +18,8 @@ data class HikeSummary(
     val steps: Long = 0L,
     val activeCaloriesKcal: Double = 0.0,
     val maxPressureDropHpa: Float? = null,
+    /** Recording was interrupted or damaged, so parts of the hike may be missing. */
+    val incomplete: Boolean = false,
 )
 
 /**
@@ -36,6 +38,8 @@ data class HikePackage(
     val gpxXml: String? = null,
     /** Times when nothing was recorded; the track must not be joined across them. */
     val gaps: List<TrackGap> = emptyList(),
+    /** Journal lines that failed their checksum. */
+    val damagedRecords: Int = 0,
 ) {
     companion object { const val SCHEMA_VERSION = 1 }
 }
