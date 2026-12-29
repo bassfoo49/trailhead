@@ -111,7 +111,10 @@ class ExerciseService : Service() {
     private var journal: HikeJournal? = null
     private var hikeId = ""
     private var bootMs = 0L
+    private var lastTotalsMs = 0L
     private val pressureLog = ArrayDeque<Pair<Long, Double>>() // for samples that arrive late
+    private val heartLog = ArrayDeque<Pair<Long, Double>>() // readings can arrive apart from locations
+    private val speedLog = ArrayDeque<Pair<Long, Double>>()
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -168,6 +171,9 @@ class ExerciseService : Service() {
         session++
         bootMs = System.currentTimeMillis() - SystemClock.elapsedRealtime()
         pressureLog.clear()
+        heartLog.clear()
+        lastTotalsMs = 0L
+        speedLog.clear()
         ExerciseRepository.reset()
         val startedAtMs = System.currentTimeMillis()
         HikeRecorder.shared.reset(startedAtMs)
@@ -225,6 +231,8 @@ class ExerciseService : Service() {
             request(DataType.SPEED)
         }
         if (hasLoc) request(DataType.LOCATION)
+        // Diagnostic: track points have had no height, so check what else this watch offers.
+        Log.i("TrailheadGps", "absoluteElevationSupported=${DataType.ABSOLUTE_ELEVATION in supported}")
 
         if (wanted.isEmpty()) {
             fail("No supported sensors are available with the granted permissions.")
@@ -289,6 +297,16 @@ class ExerciseService : Service() {
             }
             HikeJournal.busy -= id
             shutdown()
+        }
+    }
+
+    /** Called from the ticker and from sensor deliveries: the ticker slows when the screen is off. */
+    private fun saveTotalsIfDue(s: ExerciseSnapshot) {
+        val now = System.currentTimeMillis()
+        if (now - lastTotalsMs < TOTALS_INTERVAL_MS) return
+        journal?.let {
+            appendTotalsTo(it, s, now)
+            lastTotalsMs = now
         }
     }
 
@@ -456,15 +474,21 @@ class ExerciseService : Service() {
         }
 
         if (hsState.isEnded) finishUp()
+        saveTotalsIfDue(ExerciseRepository.snapshot.value)
     }
 
     /** Keeps every delivered sample: with the screen off they arrive in batches. */
     private fun recordLocations(metrics: DataPointContainer) {
+        fun timeOf(fromBoot: Duration) = bootMs + fromBoot.toMillis()
+        // Remember readings from every delivery, including ones with no location in them.
+        metrics.getData(DataType.HEART_RATE_BPM).forEach { heartLog.addLast(timeOf(it.timeDurationFromBoot) to it.value) }
+        metrics.getData(DataType.SPEED).forEach { speedLog.addLast(timeOf(it.timeDurationFromBoot) to it.value) }
+        while (heartLog.size > SENSOR_LOG_SIZE) heartLog.removeFirst()
+        while (speedLog.size > SENSOR_LOG_SIZE) speedLog.removeFirst()
         val fixes = metrics.getData(DataType.LOCATION)
         if (fixes.isEmpty()) return
-        val heart = metrics.getData(DataType.HEART_RATE_BPM)
-        val speeds = metrics.getData(DataType.SPEED)
-        fun timeOf(fromBoot: Duration) = bootMs + fromBoot.toMillis()
+        fun nearest(log: ArrayDeque<Pair<Long, Double>>, t: Long): Double? =
+            log.minByOrNull { abs(it.first - t) }?.takeIf { abs(it.first - t) <= MATCH_SAMPLE_MS }?.second
         val points = fixes.map { fix ->
             val t = timeOf(fix.timeDurationFromBoot)
             val altitude = fix.value.altitude.takeIf { it.isFinite() && it > -1_000.0 && it < 12_000.0 }
@@ -477,10 +501,8 @@ class ExerciseService : Service() {
                 altitudeBaroM = pressure?.let { baroAltitude.altitudeM(it.second) },
                 horizontalAccuracyM = (fix.accuracy as? LocationAccuracy)?.horizontalPositionErrorMeters
                     ?.toFloat()?.takeIf { it.isFinite() && it >= 0f && it < 10_000f },
-                speedMps = speeds.minByOrNull { abs(timeOf(it.timeDurationFromBoot) - t) }
-                    ?.takeIf { abs(timeOf(it.timeDurationFromBoot) - t) <= MATCH_SAMPLE_MS }?.value?.toFloat(),
-                heartRateBpm = heart.minByOrNull { abs(timeOf(it.timeDurationFromBoot) - t) }
-                    ?.takeIf { abs(timeOf(it.timeDurationFromBoot) - t) <= MATCH_SAMPLE_MS }?.value?.roundToInt(),
+                speedMps = nearest(speedLog, t)?.toFloat(),
+                heartRateBpm = nearest(heartLog, t)?.roundToInt(),
             )
         }
         val kept = HikeRecorder.shared.addPoints(points)
@@ -512,7 +534,7 @@ class ExerciseService : Service() {
                 HikeRecorder.shared.record(snapshot, telemetry, takePoint = false)
 
                 tick++
-                if (tick % TOTALS_EVERY_TICKS == 0) journal?.let { appendTotalsTo(it, snapshot, snapshot.clockMs) }
+                saveTotalsIfDue(snapshot)
                 val live = snapshot.state == ExerciseState.ACTIVE || snapshot.state == ExerciseState.PAUSED
                 if (live && tick % TELEMETRY_EVERY_TICKS == 0) pushTelemetry(telemetry)
             }
@@ -685,10 +707,11 @@ class ExerciseService : Service() {
         private const val NOTIFICATION_ID = 1001
         private const val STORM_NOTIFICATION_ID = 1002
         private const val CALIBRATION_MAX_ACCURACY_M = 30f
-        private const val TOTALS_EVERY_TICKS = 30
+        private const val TOTALS_INTERVAL_MS = 30_000L
         private const val END_UPDATE_WAIT_MS = 3_000L
         private const val MATCH_PRESSURE_MS = 30_000L
         private const val MATCH_SAMPLE_MS = 10_000L
+        private const val SENSOR_LOG_SIZE = 3_000
         private const val PRESSURE_LOG_SIZE = 3_000
         private const val TELEMETRY_EVERY_TICKS = 3 // one packet to the phone every 3 s
         private const val PRESSURE_PERIOD_US = 5_000_000
