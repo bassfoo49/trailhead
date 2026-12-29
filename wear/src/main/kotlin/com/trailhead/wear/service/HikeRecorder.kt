@@ -1,5 +1,6 @@
 package com.trailhead.wear.service
 
+import com.trailhead.core.recording.JournalRecord
 import com.trailhead.core.gpx.GpxWriter
 import com.trailhead.core.model.ExerciseState
 import com.trailhead.core.model.HikePackage
@@ -39,12 +40,16 @@ class HikeRecorder(
     private val _recording = MutableStateFlow(Recording())
     val recording: StateFlow<Recording> = _recording.asStateFlow()
 
+    /** Receives everything kept, so it can be journaled. */
+    var sink: ((JournalRecord) -> Unit)? = null
+
     private val pauses = mutableListOf<LongRange>()
     private var pausedAtMs: Long? = null
     private var lastSampleMs = NONE
 
     fun reset(startedAtMs: Long = 0L) {
         _recording.value = Recording(startedAtMs = startedAtMs)
+        sink = null
         pauses.clear()
         pausedAtMs = null
         lastSampleMs = NONE
@@ -71,7 +76,10 @@ class HikeRecorder(
                 maxPressureDropHpa = if (fall != null) maxOf(r.maxPressureDropHpa ?: 0f, fall) else r.maxPressureDropHpa,
             )
         }
-        if (takeSample) lastSampleMs = nowMs
+        if (takeSample) {
+            lastSampleMs = nowMs
+            sink?.invoke(JournalRecord.Sample(telemetry))
+        }
         if (takePoint && lat != null && lon != null) {
             addPoints(listOf(TrackPoint(
                 timestampMs = nowMs, latitude = lat, longitude = lon,
@@ -85,10 +93,14 @@ class HikeRecorder(
     /** Times are when Health Services changed state, so late samples are judged correctly. */
     fun setPaused(paused: Boolean, atMs: Long) {
         val since = pausedAtMs
-        if (paused && since == null) pausedAtMs = atMs
+        if (paused && since == null) {
+            pausedAtMs = atMs
+            sink?.invoke(JournalRecord.Pause(true, atMs))
+        }
         if (!paused && since != null) {
             pauses += since..atMs
             pausedAtMs = null
+            sink?.invoke(JournalRecord.Pause(false, atMs))
         }
     }
 
@@ -116,12 +128,14 @@ class HikeRecorder(
             }
             track = ArrayList<TrackPoint>(track.size + 1).apply { addAll(track); add(at, p) }
             kept++
+            sink?.invoke(JournalRecord.Point(p))
         }
         if (kept > 0) _recording.update { it.copy(track = track) }
         return kept
     }
 
     fun addWaypoint(waypoint: Waypoint) {
+        sink?.invoke(JournalRecord.Pin(waypoint))
         _recording.update { it.copy(waypoints = it.waypoints + waypoint) }
     }
 

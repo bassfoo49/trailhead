@@ -3,6 +3,13 @@ package com.trailhead.wear.service
 import androidx.health.services.client.data.DataPointContainer
 import com.trailhead.core.model.TrackPoint
 import kotlin.math.abs
+import com.trailhead.core.model.HikePackage
+import com.trailhead.core.recording.Journal
+import com.trailhead.core.recording.JournalRecord
+import com.trailhead.core.recording.JournalReplay
+import com.trailhead.wear.recording.HikeJournal
+import java.io.File
+import java.util.UUID
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -99,6 +106,8 @@ class ExerciseService : Service() {
     private var finishing = false
 
     private var session = 0
+    private var journal: HikeJournal? = null
+    private var hikeId = ""
     private var bootMs = 0L
     private val pressureLog = ArrayDeque<Pair<Long, Double>>() // for samples that arrive late
 
@@ -161,6 +170,13 @@ class ExerciseService : Service() {
         val startedAtMs = System.currentTimeMillis()
         HikeRecorder.shared.reset(startedAtMs)
         WatchProgressRepository.hikeStarted(this, startedAtMs)
+        hikeId = UUID.randomUUID().toString()
+        val opened = HikeJournal(File(filesDir, "recording/$hikeId.journal"))
+        journal = opened
+        opened.append(JournalRecord.Header(hikeId, startedAtMs), force = true)
+        HikeRecorder.shared.sink = { record ->
+            opened.append(record, force = record is JournalRecord.Pin || record is JournalRecord.Pause)
+        }
         ExerciseRepository.update { it.copy(state = ExerciseState.PREPARING, clockMs = System.currentTimeMillis()) }
         startTicker()
         startPressure()
@@ -244,12 +260,22 @@ class ExerciseService : Service() {
         WatchProgressRepository.hikeEnded(this)
         val finalSnapshot = ExerciseRepository.snapshot.value
         val endedAtMs = System.currentTimeMillis()
+        // Close off the journal now, so a hike started straight afterwards cannot take it over.
+        val title = hikeTitle(endedAtMs)
+        val id = hikeId
+        val done = journal
+        journal = null
+        HikeRecorder.shared.sink = null
+        done?.let {
+            appendTotalsTo(it, finalSnapshot, endedAtMs)
+            it.append(JournalRecord.End(endedAtMs, title), force = true)
+        }
         scope.launch {
             // Telemetry stops after this, so tell the phone explicitly that the hike is over.
             val endedTelemetry = TelemetryMapper.fromSnapshot(finalSnapshot, endedAtMs, batteryPct = batteryPercent())
             withContext(Dispatchers.IO) { PhoneSync.sendTelemetry(applicationContext, endedTelemetry) }
 
-            val pkg = HikeRecorder.shared.buildPackage(finalSnapshot, endedAtMs, hikeTitle(endedAtMs))
+            val pkg = withContext(Dispatchers.IO) { finishedPackage(done, id, finalSnapshot, endedAtMs, title) }
             if (pkg != null) {
                 val queued = withContext(Dispatchers.IO) { PhoneSync.sendHikePackage(applicationContext, pkg) }
                 ExerciseRepository.update { it.copy(packageQueued = queued) }
@@ -258,12 +284,49 @@ class ExerciseService : Service() {
         }
     }
 
+    private fun appendTotalsTo(target: HikeJournal, s: ExerciseSnapshot, atMs: Long) {
+        val r = HikeRecorder.shared.recording.value
+        target.append(
+            JournalRecord.Totals(
+                atMs, s.distanceM, s.elapsedMovingMs, s.elevationGainM, s.steps, s.activeKcal,
+                r.avgHeartRateBpm, r.peakHeartRateBpm, r.maxPressureDropHpa,
+            ),
+        )
+    }
+
+    /**
+     * The full-resolution hike from the journal. If the journal failed, the thinned list in memory is
+     * sent instead and marked incomplete. Journals are kept until the phone can acknowledge them.
+     */
+    private fun finishedPackage(
+        current: HikeJournal?, id: String, s: ExerciseSnapshot, endedAtMs: Long, title: String,
+    ): HikePackage? {
+        current?.close()
+        if (current != null && !current.failed) {
+            val result = runCatching { JournalReplay.build(Journal.read(current.file.readBytes()), title) }.getOrNull()
+            if (result is JournalReplay.Result.Built) return result.pkg
+            if (result == JournalReplay.Result.NothingToKeep) {
+                current.file.delete()
+                return null
+            }
+        }
+        Log.w(TAG, "Journal unusable; sending the reduced-detail track")
+        return HikeRecorder.shared.buildPackage(s, endedAtMs, title, id)
+            ?.let { it.copy(summary = it.summary.copy(incomplete = true)) }
+    }
+
     private fun hikeTitle(epochMs: Long): String =
         "Hike " + DateTimeFormatter.ofPattern("MMM d, yyyy h:mm a", Locale.getDefault())
             .format(Instant.ofEpochMilli(epochMs).atZone(ZoneId.systemDefault()))
 
     private fun fail(message: String) {
         WatchProgressRepository.hikeAborted(this)
+        journal?.let { failing ->
+            val empty = HikeRecorder.shared.recording.value.track.isEmpty()
+            HikeRecorder.shared.sink = null
+            journal = null
+            Thread { failing.close(); if (empty) failing.file.delete() }.start()
+        }
         ExerciseRepository.update { it.copy(state = ExerciseState.IDLE, message = message) }
         shutdown()
     }
@@ -301,6 +364,7 @@ class ExerciseService : Service() {
                     else -> GpsStatus.UNAVAILABLE
                 }
                 ExerciseRepository.update { it.copy(gpsStatus = status) }
+                journal?.append(JournalRecord.Gps(status == GpsStatus.ACQUIRED, System.currentTimeMillis()))
             }
         }
     }
@@ -439,6 +503,7 @@ class ExerciseService : Service() {
                 HikeRecorder.shared.record(snapshot, telemetry, takePoint = false)
 
                 tick++
+                if (tick % TOTALS_EVERY_TICKS == 0) journal?.let { appendTotalsTo(it, snapshot, snapshot.clockMs) }
                 val live = snapshot.state == ExerciseState.ACTIVE || snapshot.state == ExerciseState.PAUSED
                 if (live && tick % TELEMETRY_EVERY_TICKS == 0) pushTelemetry(telemetry)
             }
@@ -611,6 +676,7 @@ class ExerciseService : Service() {
         private const val NOTIFICATION_ID = 1001
         private const val STORM_NOTIFICATION_ID = 1002
         private const val CALIBRATION_MAX_ACCURACY_M = 30f
+        private const val TOTALS_EVERY_TICKS = 30
         private const val END_UPDATE_WAIT_MS = 3_000L
         private const val MATCH_PRESSURE_MS = 30_000L
         private const val MATCH_SAMPLE_MS = 10_000L
