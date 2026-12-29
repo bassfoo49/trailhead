@@ -173,6 +173,7 @@ class ExerciseService : Service() {
         HikeRecorder.shared.reset(startedAtMs)
         WatchProgressRepository.hikeStarted(this, startedAtMs)
         hikeId = UUID.randomUUID().toString()
+        HikeJournal.busy += hikeId
         val opened = HikeJournal(File(filesDir, "recording/$hikeId.journal"))
         journal = opened
         opened.append(JournalRecord.Header(hikeId, startedAtMs), force = true)
@@ -286,6 +287,7 @@ class ExerciseService : Service() {
                 }
                 ExerciseRepository.update { it.copy(packageQueued = queued) }
             }
+            HikeJournal.busy -= id
             shutdown()
         }
     }
@@ -331,6 +333,7 @@ class ExerciseService : Service() {
             val empty = HikeRecorder.shared.recording.value.track.isEmpty()
             HikeRecorder.shared.sink = null
             journal = null
+            HikeJournal.busy -= hikeId
             Thread { failing.close(); if (empty) failing.file.delete() }.start()
         }
         ExerciseRepository.update { it.copy(state = ExerciseState.IDLE, message = message) }

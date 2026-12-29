@@ -5,7 +5,13 @@ import com.trailhead.wear.sync.PhoneSync
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import android.app.AlertDialog
 import android.content.ActivityNotFoundException
+import com.trailhead.wear.sync.WatchProgressRepository
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlinx.coroutines.withContext
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.net.Uri
@@ -27,6 +33,7 @@ class MainActivity : ComponentActivity() {
         CoroutineScope(Dispatchers.IO).launch {
             Outbox(app.filesDir).recoverFinished()
             PhoneSync.flushOutbox(app)
+            withContext(Dispatchers.Main) { offerRecovery() }
         }
         // Emulators get the simulated hike by default. Force either mode on any device with:
         //   adb shell am start -n com.trailhead.hike/com.trailhead.wear.MainActivity --ez simulate true
@@ -67,6 +74,37 @@ class MainActivity : ComponentActivity() {
         } catch (e: ActivityNotFoundException) {
             Toast.makeText(this, "No phone app on this watch", Toast.LENGTH_LONG).show()
         }
+    }
+
+    /** Asks about one interrupted hike at a time. Nothing is removed unless the person confirms. */
+    private fun offerRecovery() {
+        val outbox = Outbox(applicationContext.filesDir)
+        val date = SimpleDateFormat("MMM d, h:mm a", Locale.US)
+        val pkg = outbox.recoverable { "Partial hike ${date.format(Date(it))}" }.firstOrNull() ?: return
+        if (isFinishing || isDestroyed) return
+        AlertDialog.Builder(this)
+            .setTitle("Interrupted hike")
+            .setMessage("Started ${date.format(Date(pkg.summary.startedAtMs))}, ${pkg.track.size} points")
+            .setPositiveButton("Save partial") { _, _ ->
+                val app = applicationContext
+                CoroutineScope(Dispatchers.IO).launch {
+                    val saved = runCatching { outbox.add(pkg) }.isSuccess
+                    if (saved) {
+                        WatchProgressRepository.hikeEnded(app)
+                        PhoneSync.flushOutbox(app)
+                        withContext(Dispatchers.Main) { offerRecovery() }
+                    }
+                }
+            }
+            .setNeutralButton("Later", null)
+            .setNegativeButton("Discard") { _, _ ->
+                AlertDialog.Builder(this)
+                    .setMessage("Delete this hike for good?")
+                    .setPositiveButton("Delete") { _, _ -> outbox.discard(pkg.summary.id); offerRecovery() }
+                    .setNegativeButton("Keep", null)
+                    .show()
+            }
+            .show()
     }
 
     private companion object {

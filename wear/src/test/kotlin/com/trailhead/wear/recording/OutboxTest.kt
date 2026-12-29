@@ -35,4 +35,14 @@ class OutboxTest {
         assertTrue(outbox.waiting().isEmpty())
         assertEquals(listOf("b.pkg"), tmp.root.resolve("outbox-sent").list()!!.toList())
     }
+
+    @Test fun interruptedHikeIsOfferedOnceAndItsJournalIsKept() {
+        val outbox = Outbox(tmp.root)
+        journal("c", ended = false)
+        val pkg = outbox.recoverable { "Partial" }.single()
+        assertTrue(pkg.summary.incomplete)
+        outbox.add(pkg)
+        assertTrue(outbox.recoverable { "Partial" }.isEmpty())
+        assertTrue(tmp.root.resolve("recording/c.kept").exists())
+    }
 }

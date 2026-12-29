@@ -19,8 +19,9 @@ class Outbox(filesDir: File) {
         waiting.mkdirs()
         val id = pkg.summary.id
         DurableFile.write(File(waiting, id + SUFFIX), TrailCodec.encode(pkg))
-        // A journal is only dropped once its complete hike is safely in the outbox.
-        if (!pkg.summary.incomplete) File(journals, "$id.journal").delete()
+        // The journal goes only once its complete hike is safe here; otherwise it is set aside.
+        val journal = File(journals, "$id.journal")
+        if (!pkg.summary.incomplete) journal.delete() else journal.renameTo(File(journals, "$id.kept"))
     }
 
     fun acknowledge(id: String) = synchronized(LOCK) {
@@ -36,12 +37,30 @@ class Outbox(filesDir: File) {
     fun recoverFinished() = synchronized(LOCK) {
         journals.listFiles().orEmpty().filter { it.name.endsWith(".journal") }.forEach { file ->
             runCatching {
+                if (file.nameWithoutExtension in HikeJournal.busy) return@forEach
                 if (File(waiting, file.nameWithoutExtension + SUFFIX).exists()) return@forEach
                 val result = JournalReplay.build(Journal.read(file.readBytes()), "Hike")
                 if (result is JournalReplay.Result.Built && !result.pkg.summary.incomplete) add(result.pkg)
             }
         }
     }
+
+    /** Interrupted or damaged hikes that can be saved as partial. Run [recoverFinished] first. */
+    fun recoverable(title: (startedAtMs: Long) -> String): List<HikePackage> = synchronized(LOCK) {
+        journals.listFiles().orEmpty()
+            .filter { it.name.endsWith(".journal") && it.nameWithoutExtension !in HikeJournal.busy }
+            .mapNotNull { file ->
+                runCatching {
+                    val contents = Journal.read(file.readBytes())
+                    val name = title(contents.header?.startedAtMs ?: 0L)
+                    val result = JournalReplay.build(contents, name)
+                    if (result == JournalReplay.Result.NothingToKeep) file.delete()
+                    (result as? JournalReplay.Result.Built)?.pkg?.takeIf { it.summary.id == file.nameWithoutExtension }
+                }.getOrNull()
+            }
+    }
+
+    fun discard(id: String) = synchronized(LOCK) { File(journals, "$id.journal").delete() }
 
     private companion object {
         const val SUFFIX = ".pkg"

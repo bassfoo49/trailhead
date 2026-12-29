@@ -132,7 +132,7 @@ private fun HikeCard(
             verticalAlignment = Alignment.Top,
         ) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(hike.title, style = MaterialTheme.typography.titleSmall)
+                Text(if (hike.incomplete) "${hike.title} (incomplete)" else hike.title, style = MaterialTheme.typography.titleSmall)
                 Text(
                     "${Fmt.miles(hike.distanceM)}  \u00B7  ${Fmt.duration(hike.movingTimeMs)}  \u00B7  +${Fmt.feet(hike.elevationGainM)}",
                     style = MaterialTheme.typography.bodyMedium,

@@ -56,7 +56,10 @@ class HikeJournal(val file: File) {
         if (!writer.awaitTermination(10, TimeUnit.SECONDS)) failed = true
     }
 
-    private companion object {
-        const val FORCE_INTERVAL_MS = 30_000L
+    companion object {
+        /** Hikes being recorded or packaged now; recovery must leave their journals alone. */
+        val busy: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+        private const val FORCE_INTERVAL_MS = 30_000L
     }
 }
