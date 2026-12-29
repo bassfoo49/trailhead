@@ -1,5 +1,6 @@
 package com.trailhead.wear.sync
 
+import com.trailhead.wear.recording.Outbox
 import android.util.Log
 import com.google.android.gms.tasks.Tasks
 import com.google.android.gms.wearable.DataEvent
@@ -43,6 +44,14 @@ class CommandListenerService : WearableListenerService() {
         for (event in events) {
             val changed = event.type == DataEvent.TYPE_CHANGED
             try {
+                val path = event.dataItem.uri.path.orEmpty()
+                if (path.startsWith(DataLayerContract.DATA_HIKE_ACK + "/")) {
+                    if (changed) {
+                        event.dataItem.uri.lastPathSegment?.let { Outbox(filesDir).acknowledge(it) }
+                        Wearable.getDataClient(this).deleteDataItems(event.dataItem.uri)
+                    }
+                    continue
+                }
                 when (event.dataItem.uri.path) {
                     DataLayerContract.DATA_ACTIVE_ROUTE ->
                         if (changed) saveRoute(event.dataItem) else WatchRouteRepository.clear(this)

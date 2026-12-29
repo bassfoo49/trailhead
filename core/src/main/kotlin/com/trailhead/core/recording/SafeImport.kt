@@ -88,3 +88,6 @@ class SafeImport(root: File, private val afterStep: (Step) -> Unit = {}) {
         val SAFE_ID = Regex("[A-Za-z0-9-]{1,64}")
     }
 }
+
+fun sha256(bytes: ByteArray): String =
+    java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }

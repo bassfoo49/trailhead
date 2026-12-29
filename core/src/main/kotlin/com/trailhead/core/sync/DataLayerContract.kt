@@ -21,6 +21,9 @@ object DataLayerContract {
 
     // DataClient: persisted + synced state
     const val DATA_ACTIVE_ROUTE = "/th/data/route/active"   // phone -> watch, simplified GPX polyline
+    const val DATA_HIKE_ACK = "/th/data/hike/ack"           // phone -> watch: this hike is saved
+    const val KEY_SHA256 = "sha256"
+    const val KEY_POINTS = "points"
     const val DATA_HIKE_PACKAGE = "/th/data/hike/package"   // watch -> phone, Asset key = ASSET_PACKAGE
     const val DATA_PENDING_WAYPOINT = "/th/data/waypoint/"  // + waypoint id; offline-safe pin queue
 

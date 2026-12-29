@@ -1,5 +1,7 @@
 package com.trailhead.wear.service
 
+import com.trailhead.wear.recording.Outbox
+import com.trailhead.core.sync.TrailCodec
 import androidx.health.services.client.data.DataPointContainer
 import com.trailhead.core.model.TrackPoint
 import kotlin.math.abs
@@ -277,7 +279,11 @@ class ExerciseService : Service() {
 
             val pkg = withContext(Dispatchers.IO) { finishedPackage(done, id, finalSnapshot, endedAtMs, title) }
             if (pkg != null) {
-                val queued = withContext(Dispatchers.IO) { PhoneSync.sendHikePackage(applicationContext, pkg) }
+                val queued = withContext(Dispatchers.IO) {
+                    val saved = runCatching { Outbox(filesDir).add(pkg) }.isSuccess
+                    if (saved) pkg.summary.id in PhoneSync.flushOutbox(applicationContext)
+                    else PhoneSync.sendHikePackage(applicationContext, pkg.summary.id, TrailCodec.encode(pkg))
+                }
                 ExerciseRepository.update { it.copy(packageQueued = queued) }
             }
             shutdown()

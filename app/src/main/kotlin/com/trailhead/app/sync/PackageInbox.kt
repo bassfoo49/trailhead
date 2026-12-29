@@ -1,5 +1,7 @@
 package com.trailhead.app.sync
 
+import com.google.android.gms.wearable.PutDataMapRequest
+import com.trailhead.core.recording.sha256
 import android.content.Context
 import android.net.Uri
 import android.util.Log
@@ -23,9 +25,19 @@ object PackageInbox {
     fun handle(context: Context, item: DataItem) {
         val app = context.applicationContext
         val client = Wearable.getDataClient(app)
-        val asset = DataMapItem.fromDataItem(item).dataMap.getAsset(DataLayerContract.ASSET_PACKAGE) ?: return
+        val map = DataMapItem.fromDataItem(item).dataMap
+        val asset = map.getAsset(DataLayerContract.ASSET_PACKAGE) ?: return
         val bytes = Tasks.await(client.getFdForAsset(asset)).inputStream.use { it.readBytes() }
         val pkg = TrailCodec.decodePackage(bytes)
+        // Older watches send neither value. A mismatch is dropped unacknowledged, so the watch resends.
+        val expected = map.getString(DataLayerContract.KEY_SHA256)
+        if (expected != null &&
+            (expected != sha256(bytes) || map.getInt(DataLayerContract.KEY_POINTS) != pkg.track.size)
+        ) {
+            Log.w(TAG, "Hike ${pkg.summary.id} failed verification")
+            Tasks.await(client.deleteDataItems(item.uri))
+            return
+        }
 
         val pending = PendingHikeStore(app)
         val result = SafeImport(app.filesDir).import(pkg, pending.load(), pending::remove)
@@ -35,6 +47,10 @@ object PackageInbox {
             PhoneRepository.onHikeSaved(HikeStore(app).summaries())
         }
         Log.i(TAG, "Hike ${pkg.summary.id}: $result, ${pkg.track.size} points")
+
+        val ack = PutDataMapRequest.create("${DataLayerContract.DATA_HIKE_ACK}/${pkg.summary.id}")
+            .apply { dataMap.putLong(DataLayerContract.KEY_TS, System.currentTimeMillis()) }
+        Tasks.await(client.putDataItem(ack.asPutDataRequest().setUrgent()))
 
         val host = item.uri.host ?: return
         if (result != SafeImport.Result.DUPLICATE) {

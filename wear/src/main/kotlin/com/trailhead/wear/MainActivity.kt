@@ -1,5 +1,10 @@
 package com.trailhead.wear
 
+import com.trailhead.wear.recording.Outbox
+import com.trailhead.wear.sync.PhoneSync
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.ApplicationInfo
@@ -15,6 +20,14 @@ import com.trailhead.wear.ui.TrailheadWearApp
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (filesDir.usableSpace < LOW_STORAGE_BYTES) {
+            Toast.makeText(this, "Watch storage is low. A hike may not be saved.", Toast.LENGTH_LONG).show()
+        }
+        val app = applicationContext
+        CoroutineScope(Dispatchers.IO).launch {
+            Outbox(app.filesDir).recoverFinished()
+            PhoneSync.flushOutbox(app)
+        }
         // Emulators get the simulated hike by default. Force either mode on any device with:
         //   adb shell am start -n com.trailhead.hike/com.trailhead.wear.MainActivity --ez simulate true
         val simulate = intent.getBooleanExtra("simulate", isEmulator())
@@ -54,5 +67,9 @@ class MainActivity : ComponentActivity() {
         } catch (e: ActivityNotFoundException) {
             Toast.makeText(this, "No phone app on this watch", Toast.LENGTH_LONG).show()
         }
+    }
+
+    private companion object {
+        const val LOW_STORAGE_BYTES = 100L * 1024 * 1024
     }
 }

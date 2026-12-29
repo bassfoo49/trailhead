@@ -1,5 +1,11 @@
 package com.trailhead.wear.sync
 
+import android.net.Uri
+import com.google.android.gms.wearable.DataClient
+import com.trailhead.core.recording.sha256
+import com.trailhead.wear.recording.Outbox
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import android.content.Context
 import android.os.SystemClock
 import com.google.android.gms.wearable.Asset
@@ -82,9 +88,43 @@ object PhoneSync {
      * Sends the finished hike as an Asset (DataItems are capped near 100 KB; assets are not).
      * True once accepted for delivery.
      */
-    suspend fun sendHikePackage(context: Context, pkg: HikePackage): Boolean {
-        val request = PutDataMapRequest.create("${DataLayerContract.DATA_HIKE_PACKAGE}/${pkg.summary.id}").apply {
-            dataMap.putAsset(DataLayerContract.ASSET_PACKAGE, Asset.createFromBytes(TrailCodec.encode(pkg)))
+    private val outboxLock = Mutex()
+
+    /**
+     * Applies any acknowledgments, then queues every waiting hike that is not already queued.
+     * Returns the ids that are now queued for the phone.
+     */
+    suspend fun flushOutbox(context: Context): Set<String> = outboxLock.withLock {
+        val outbox = Outbox(context.filesDir)
+        val client = Wearable.getDataClient(context)
+        fun uri(path: String) = Uri.Builder().scheme("wear").path(path).build()
+        val queued = mutableSetOf<String>()
+        try {
+            val acks = client.getDataItems(uri(DataLayerContract.DATA_HIKE_ACK), DataClient.FILTER_PREFIX).await()
+            val done = try { acks.map { it.uri } } finally { acks.release() }
+            done.forEach { ack ->
+                ack.lastPathSegment?.let { outbox.acknowledge(it) }
+                client.deleteDataItems(ack).await()
+            }
+            for (file in outbox.waiting()) {
+                val id = file.nameWithoutExtension
+                val existing = client.getDataItems(uri("${DataLayerContract.DATA_HIKE_PACKAGE}/$id")).await()
+                val present = try { existing.count > 0 } finally { existing.release() }
+                if (present || sendHikePackage(context, id, file.readBytes())) queued += id
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Everything stays in the outbox for next time.
+        }
+        queued
+    }
+
+    suspend fun sendHikePackage(context: Context, id: String, bytes: ByteArray): Boolean {
+        val request = PutDataMapRequest.create("${DataLayerContract.DATA_HIKE_PACKAGE}/$id").apply {
+            dataMap.putAsset(DataLayerContract.ASSET_PACKAGE, Asset.createFromBytes(bytes))
+            dataMap.putString(DataLayerContract.KEY_SHA256, sha256(bytes))
+            dataMap.putInt(DataLayerContract.KEY_POINTS, TrailCodec.decodePackage(bytes).track.size)
             dataMap.putLong(DataLayerContract.KEY_TS, System.currentTimeMillis())
         }.asPutDataRequest().setUrgent()
         return put(context, request)
