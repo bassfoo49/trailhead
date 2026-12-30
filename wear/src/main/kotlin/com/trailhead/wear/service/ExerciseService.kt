@@ -295,6 +295,7 @@ class ExerciseService : Service() {
         scope.launch {
             // Telemetry stops after this, so tell the phone explicitly that the hike is over.
             val endedTelemetry = TelemetryMapper.fromSnapshot(finalSnapshot, endedAtMs, batteryPct = batteryPercent())
+                .copy(hikeId = id)
             withContext(Dispatchers.IO) { PhoneSync.sendTelemetry(applicationContext, endedTelemetry) }
 
             val pkg = withContext(Dispatchers.IO) { finishedPackage(done, id, finalSnapshot, endedAtMs, title) }
@@ -556,6 +557,7 @@ class ExerciseService : Service() {
                 }
                 val snapshot = ExerciseRepository.snapshot.value
                 val telemetry = TelemetryMapper.fromSnapshot(snapshot, snapshot.clockMs, batteryPct = batteryPercent())
+                    .copy(hikeId = hikeId.ifEmpty { null })
                 HikeRecorder.shared.record(snapshot, telemetry, takePoint = false)
 
                 tick++

@@ -32,7 +32,8 @@ class WearListenerService : WearableListenerService() {
             .onSuccess {
                 val before = PhoneRepository.live.value.phase
                 PhoneRepository.onTelemetry(it)
-                if (before != HikePhase.ACTIVE && PhoneRepository.live.value.phase == HikePhase.ACTIVE) {
+                val newHike = it.hikeId?.let { id -> PhoneRepository.bindHike(applicationContext, id) } == true
+                if ((newHike || before != HikePhase.ACTIVE) && PhoneRepository.live.value.phase == HikePhase.ACTIVE) {
                     PhoneRepository.noteHikeStarted(applicationContext)
                 }
                 when (PhoneRepository.live.value.phase) {

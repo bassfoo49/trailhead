@@ -40,11 +40,13 @@ object PackageInbox {
         }
 
         val pending = PendingHikeStore(app)
-        val result = SafeImport(app.filesDir).import(pkg, pending.load(), pending::remove)
+        val result = SafeImport(app.filesDir).import(pkg, pending.forHike(pkg.summary.id)) { saved, fresh ->
+            pending.remove(pkg.summary.id, saved, fresh)
+        }
         if (result != SafeImport.Result.DUPLICATE) {
             HikeMarker.ended(app)
             RoutingDatabase.cleanUpIfIdle(app)
-            PhoneRepository.onHikeSaved(HikeStore(app).summaries())
+            PhoneRepository.onHikeSaved(HikeStore(app).summaries(), pkg.summary.id)
         }
         Log.i(TAG, "Hike ${pkg.summary.id}: $result, ${pkg.track.size} points")
 

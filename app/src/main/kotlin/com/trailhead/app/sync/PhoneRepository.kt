@@ -55,7 +55,7 @@ object PhoneRepository {
     }
 
     /** A hike package was saved: its pins and photos now belong to the saved hike. */
-    fun onHikeSaved(summaries: List<HikeSummary>) {
+    fun onHikeSaved(summaries: List<HikeSummary>, savedId: String) {
         // If the watch's final "ended" packet was missed, the finished hike arriving settles it:
         // the live view has been silent for a while, so it must be that hike.
         val silentMs = System.currentTimeMillis() - _lastTelemetryAtMs.value
@@ -66,9 +66,27 @@ object PhoneRepository {
             }
         }
         _hikes.value = summaries
+        // A late hike must not clear what is on screen for a newer one.
+        if (boundHikeId == null || boundHikeId == savedId) {
+            _liveWaypoints.value = emptyList()
+            _phonePins.value = emptyList()
+            _pinPhotos.value = emptyMap()
+        }
+    }
+
+    private var boundHikeId: String? = null
+
+    /** Ties additions to the hike the watch is reporting. Returns true when that hike is new here. */
+    fun bindHike(context: Context, id: String): Boolean {
+        if (id == boundHikeId) return false
+        boundHikeId = id
+        val store = PendingHikeStore(context.applicationContext)
+        if (!store.bind(id)) return false
+        val now = store.load()
         _liveWaypoints.value = emptyList()
-        _phonePins.value = emptyList()
-        _pinPhotos.value = emptyMap()
+        _phonePins.value = now.phonePins
+        _pinPhotos.value = now.pinPhotos
+        return true
     }
 
     /**

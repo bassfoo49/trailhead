@@ -10,6 +10,8 @@ import kotlinx.serialization.Serializable
 data class HikeMeta(
     /** Name of the trail when the hike followed a GPX route that had one. Takes the place of the title. */
     val trailName: String? = null,
+    /** While waiting for a hike to arrive: which hike these belong to. */
+    val pendingHikeId: String? = null,
     /** File name (in the phone's photo folder) of the trailhead picture. */
     val trailheadPhoto: String? = null,
     /** Pin id -> photo file name, for pins from the watch and from the phone. */

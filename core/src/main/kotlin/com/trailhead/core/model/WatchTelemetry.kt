@@ -45,6 +45,8 @@ data class WatchTelemetry(
     /** Minutes until sunset from the offline NOAA calc; null if no fix yet. */
     val minutesToSunset: Int? = null,
     val watchBatteryPct: Int? = null,
+    /** The hike being recorded, so the phone can tell hikes apart. */
+    val hikeId: String? = null,
 ) {
     /** Pace in min/mi for the HUD, or null when not moving. */
     val paceMinPerMile: Double? get() = paceSecPerKm?.let { it * 1.609344 / 60.0 }
