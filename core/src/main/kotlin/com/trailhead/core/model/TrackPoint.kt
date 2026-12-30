@@ -19,7 +19,9 @@ data class TrackPoint(
     val horizontalAccuracyM: Float? = null,
     val speedMps: Float? = null,
     val heartRateBpm: Int? = null,
+    /** The watch health service's elevation reading; its source is not documented to us. */
+    val altitudeWatchM: Double? = null,
 ) {
     /** Best available altitude in meters, or null if neither source exists. */
-    val bestAltitudeM: Double? get() = altitudeBaroM ?: altitudeGpsM
+    val bestAltitudeM: Double? get() = altitudeBaroM ?: altitudeGpsM ?: altitudeWatchM
 }

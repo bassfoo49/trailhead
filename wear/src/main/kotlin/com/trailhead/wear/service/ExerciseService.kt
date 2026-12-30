@@ -115,6 +115,8 @@ class ExerciseService : Service() {
     private val pressureLog = ArrayDeque<Pair<Long, Double>>() // for samples that arrive late
     private val heartLog = ArrayDeque<Pair<Long, Double>>() // readings can arrive apart from locations
     private val speedLog = ArrayDeque<Pair<Long, Double>>()
+    private val elevationLog = ArrayDeque<Pair<Long, Double>>()
+    private var lastElevationLogMs = 0L
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -174,6 +176,8 @@ class ExerciseService : Service() {
         heartLog.clear()
         lastTotalsMs = 0L
         speedLog.clear()
+        elevationLog.clear()
+        lastElevationLogMs = 0L
         ExerciseRepository.reset()
         val startedAtMs = System.currentTimeMillis()
         HikeRecorder.shared.reset(startedAtMs)
@@ -231,6 +235,7 @@ class ExerciseService : Service() {
             request(DataType.SPEED)
         }
         if (hasLoc) request(DataType.LOCATION)
+        request(DataType.ABSOLUTE_ELEVATION)
         // Diagnostic: track points have had no height, so check what else this watch offers.
         Log.i("TrailheadGps", "absoluteElevationSupported=${DataType.ABSOLUTE_ELEVATION in supported}")
 
@@ -485,6 +490,17 @@ class ExerciseService : Service() {
         metrics.getData(DataType.SPEED).forEach { speedLog.addLast(timeOf(it.timeDurationFromBoot) to it.value) }
         while (heartLog.size > SENSOR_LOG_SIZE) heartLog.removeFirst()
         while (speedLog.size > SENSOR_LOG_SIZE) speedLog.removeFirst()
+        // Recorded and logged only: the storm detector and barometer calibration do not use it.
+        metrics.getData(DataType.ABSOLUTE_ELEVATION)
+            .filter { it.value.isFinite() && it.value > -1_000.0 && it.value < 12_000.0 }
+            .forEach { elevationLog.addLast(timeOf(it.timeDurationFromBoot) to it.value) }
+        while (elevationLog.size > SENSOR_LOG_SIZE) elevationLog.removeFirst()
+        val nowMs = System.currentTimeMillis()
+        val latestElevation = elevationLog.lastOrNull()?.second
+        if (latestElevation != null && nowMs - lastElevationLogMs >= ELEVATION_LOG_INTERVAL_MS) {
+            lastElevationLogMs = nowMs
+            Log.i("TrailheadGps", "elevation=${latestElevation}m pressure=${latestPressureHpa}hPa")
+        }
         val fixes = metrics.getData(DataType.LOCATION)
         if (fixes.isEmpty()) return
         fun nearest(log: ArrayDeque<Pair<Long, Double>>, t: Long): Double? =
@@ -498,6 +514,7 @@ class ExerciseService : Service() {
                 latitude = fix.value.latitude,
                 longitude = fix.value.longitude,
                 altitudeGpsM = altitude,
+                altitudeWatchM = nearest(elevationLog, t),
                 altitudeBaroM = pressure?.let { baroAltitude.altitudeM(it.second) },
                 horizontalAccuracyM = (fix.accuracy as? LocationAccuracy)?.horizontalPositionErrorMeters
                     ?.toFloat()?.takeIf { it.isFinite() && it >= 0f && it < 10_000f },
@@ -711,6 +728,7 @@ class ExerciseService : Service() {
         private const val END_UPDATE_WAIT_MS = 3_000L
         private const val MATCH_PRESSURE_MS = 30_000L
         private const val MATCH_SAMPLE_MS = 10_000L
+        private const val ELEVATION_LOG_INTERVAL_MS = 10_000L
         private const val SENSOR_LOG_SIZE = 3_000
         private const val PRESSURE_LOG_SIZE = 3_000
         private const val TELEMETRY_EVERY_TICKS = 3 // one packet to the phone every 3 s
