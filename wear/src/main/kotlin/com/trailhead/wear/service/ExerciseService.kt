@@ -2,6 +2,7 @@ package com.trailhead.wear.service
 
 import com.trailhead.wear.recording.Outbox
 import com.trailhead.core.sync.TrailCodec
+import androidx.health.services.client.data.BatchingMode
 import androidx.health.services.client.data.DataPointContainer
 import com.trailhead.core.model.TrackPoint
 import kotlin.math.abs
@@ -244,7 +245,12 @@ class ExerciseService : Service() {
             return
         }
 
+        // Trial: ask for heart rate every 5 s with the screen off, and see whether locations follow.
+        val fastHeartRate = BatchingMode.HEART_RATE_5_SECONDS
+            .takeIf { hasHr && it in capabilities.supportedBatchingModeOverrides }
+        Log.i("TrailheadGps", "heartRate5sSupported=${fastHeartRate != null}")
         val config = ExerciseConfig(
+            batchingModeOverrides = setOfNotNull(fastHeartRate),
             exerciseType = type,
             dataTypes = wanted,
             isAutoPauseAndResumeEnabled = false,
@@ -501,6 +507,8 @@ class ExerciseService : Service() {
             lastElevationLogMs = nowMs
             Log.i("TrailheadGps", "elevation=${latestElevation}m pressure=${latestPressureHpa}hPa")
         }
+        val heartCount = metrics.getData(DataType.HEART_RATE_BPM).size
+        if (heartCount > 0) Log.i("TrailheadGps", "heart=$heartCount")
         val fixes = metrics.getData(DataType.LOCATION)
         if (fixes.isEmpty()) return
         fun nearest(log: ArrayDeque<Pair<Long, Double>>, t: Long): Double? =
