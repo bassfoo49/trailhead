@@ -23,6 +23,8 @@ data class ExerciseSnapshot(
     /** Wall clock, refreshed every second even while paused (drives the sunset countdown). */
     val clockMs: Long = 0L,
     val gpsStatus: GpsStatus = GpsStatus.UNKNOWN,
+    /** The journal could not be written: this hike is only in memory and may lose detail. */
+    val journalFailed: Boolean = false,
     /** Latest barometer reading, null if the watch has no pressure sensor or none has arrived. */
     val pressureHpa: Float? = null,
     /** GPS-calibrated barometric altitude; null until the first good GPS fix calibrates it. */

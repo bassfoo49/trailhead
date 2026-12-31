@@ -562,6 +562,10 @@ class ExerciseService : Service() {
 
                 tick++
                 saveTotalsIfDue(snapshot)
+                if (journal?.failed == true && !snapshot.journalFailed) {
+                    Log.w(TAG, "Journal write failed; recording continues in memory")
+                    ExerciseRepository.update { it.copy(journalFailed = true) }
+                }
                 val live = snapshot.state == ExerciseState.ACTIVE || snapshot.state == ExerciseState.PAUSED
                 if (live && tick % TELEMETRY_EVERY_TICKS == 0) pushTelemetry(telemetry)
             }

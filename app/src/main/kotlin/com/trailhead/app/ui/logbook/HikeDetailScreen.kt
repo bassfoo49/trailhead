@@ -211,7 +211,9 @@ fun HikeDetailScreen(hike: HikeSummary, onBack: () -> Unit, onDelete: (HikeSumma
                         }
                     }
                     Text(
-                        text = if (trailName != null) "Trail from your GPX route  \u00B7  ${Fmt.dateTime(hike.startedAtMs)}" else Fmt.dateTime(hike.startedAtMs),
+                        text = (if (trailName != null) "Trail from your GPX route  \u00B7  " else "") +
+                            Fmt.dateTime(hike.startedAtMs) +
+                            (if (hike.incomplete) "  \u00B7  Incomplete" else ""),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

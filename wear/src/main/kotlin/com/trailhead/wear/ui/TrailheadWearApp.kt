@@ -56,6 +56,7 @@ fun TrailheadWearApp(
     val controller: HikeController =
         if (useSimulation) viewModel<HikeViewModel>() else viewModel<LiveHikeViewModel>()
     val state by controller.state.collectAsStateWithLifecycle()
+    val recorder by ExerciseRepository.snapshot.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     LaunchedEffect(controller) {
@@ -95,6 +96,18 @@ fun TrailheadWearApp(
                     2 -> ControlsScreen(state, onTogglePause = controller::togglePause, onEndHike = controller::endHike)
                     else -> SosScreen(state, emergencyNumber, onDial)
                 }
+            }
+
+            if (recorder.journalFailed) {
+                Text(
+                    text = "NOT SAVING", // short enough for the narrow top of a round screen
+                    color = Color.White,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.align(Alignment.TopCenter).padding(top = 10.dp)
+                        .background(Color(0xFFB00020)).padding(horizontal = 6.dp, vertical = 2.dp),
+                )
             }
 
             PageDots(
