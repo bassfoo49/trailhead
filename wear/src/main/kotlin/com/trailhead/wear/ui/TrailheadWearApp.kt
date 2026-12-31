@@ -88,6 +88,11 @@ fun TrailheadWearApp(
     TrailTheme {
         Box(Modifier.fillMaxSize().background(TrailColors.Black)) {
             val pagerState = rememberPagerState(pageCount = { PAGE_COUNT })
+            // Each new hike starts on the first screen, not wherever the last one was left.
+            val idle = state.telemetry.exerciseState == ExerciseState.IDLE
+            LaunchedEffect(idle) {
+                if (idle) pagerState.scrollToPage(0)
+            }
 
             HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
                 when (page) {

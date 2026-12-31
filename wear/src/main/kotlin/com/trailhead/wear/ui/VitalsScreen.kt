@@ -14,6 +14,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,8 +37,13 @@ fun VitalsScreen(state: HikeUiState, pinCount: Int, onDropPin: () -> Unit) {
     val haptic = LocalHapticFeedback.current
 
     var showSaved by remember { mutableStateOf(false) }
+    // Saved across swipes, so only a newly dropped pin shows the confirmation.
+    var seenPins by rememberSaveable { mutableStateOf(pinCount) }
     LaunchedEffect(pinCount) {
-        if (pinCount > 0) {
+        val added = pinCount > seenPins
+        seenPins = pinCount
+        showSaved = false
+        if (added) {
             showSaved = true
             delay(1500)
             showSaved = false
