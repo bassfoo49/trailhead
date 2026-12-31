@@ -78,6 +78,21 @@ Reasons: the watch is on the wrist when it matters, and battery and reliability 
 
 **Sync:** live telemetry (about every 3 s) goes by `MessageClient`, because only the latest reading matters. Waypoints, the finished hike and routes go by `DataClient`, which survives disconnections. A final "ended" message is sent before the watch service stops. The phone shows a lost-contact banner after 15 s of silence. Message paths and keys live in `DataLayerContract` in `:core`; changing them breaks mixed watch and phone builds.
 
+### 5.1 Hike durability and transfer (Stage 1)
+
+```
+Health Services -> HikeRecorder -> journal (watch) -> package -> outbox
+    -> Data Layer -> phone import -> receipt -> acknowledgment -> watch cleanup
+```
+
+- **Journal:** `files/recording/<hikeId>.journal`, one CRC-32 checksummed JSON record per line. Flushed per record, forced to storage about every 30 s. The journal is the full-resolution source; the in-memory track is thinned and is used for the screen and as a marked fallback if writing fails.
+- **Shared rules (`:core/recording`):** `Journal`, `JournalReplay`, `SafeImport`, `PendingHikes`. Phone-only recording can reuse them. Where each device stores its files is its own choice.
+- **Outbox:** the watch keeps the package until the phone acknowledges it, then keeps one backup.
+- **Import:** files are forced to storage, the summary makes a hike visible, and a receipt is written before the acknowledgment. A repeat never overwrites; deleted hikes stay deleted.
+- **Identity:** telemetry carries `hikeId`, so phone pins and photos stay with their hike.
+- **Recovery:** if the app's exercise is still running it is rejoined and the downtime becomes a gap; otherwise the person chooses Save partial, Later or Discard.
+- **Install order:** update the phone app before the watch when the package or contract changes.
+
 ## 6. Route sources (intent, except GPX)
 
 A **route** is an ordered line the user intends to follow. Where it came from should not matter to the Hike tab or the watch.

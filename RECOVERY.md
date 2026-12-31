@@ -12,7 +12,7 @@ In this order:
 
 **A new conversation starts with an empty sandbox.** It has no outputs and no uploads. The owner must provide the files.
 
-**State (2026-12-26).** Milestone 3A is built and Milestone 3B stabilization is under way; the owner updated, committed and pushed through `b4d731a` (the last explicitly reported Gradle pass was at `0d5dcf6`); see PROJECT_STATE.md section 2 for what is and is not verified. Git is the only complete copy: the zips delivered for this work are not replayed by section 4B.
+**State (2026-12-30).** Stage 1 (recording durability) is pushed through `844fa24`; device acceptance is partly done (PROJECT_STATE.md section 2). Git is the only complete copy: the zips delivered for this work are not replayed by section 4B.
 
 ## 2. What must be preserved
 
@@ -102,8 +102,8 @@ Command in DATASETS.md section 3. On 2026-12-22 it reproduced all three shipped 
 
 ## 5. Verifying a rebuild
 
-**Files** (as of 2026-12-26, at `b4d731a`)
-- Kotlin: 151 main files (core 53, app 68, wear 30) and 51 test files with 372 `@Test`.
+**Files** (as of 2026-12-30, at `844fa24`)
+- Kotlin: 158 main files (core 57, app 69, wear 32) and 58 test files with 391 `@Test`.
 - Assets: exactly three CSVs, all `v2.2`, matching the sizes and SHA-256 values in DATASETS.md (CRLF conversion changes both).
 - No file name containing `Overpass`.
 
@@ -124,6 +124,8 @@ Log tags: `adb logcat -s TrailCatalog TrailContext`. `adb` is under `%LOCALAPPDA
 4. Detail page: save a trail, force-close, reopen; it is still saved.
 5. Context: Three Corner Rock shows the North trail connected and the PCT dashed; tapping the PCT only highlights it; "Open page" keeps the previous trail in view.
 6. Airplane mode: search and pages still work; downloaded maps draw.
+
+**Recording checks (watch).** Log tag `TrailheadGps` shows batch sizes and ages, with no coordinates. The watch log is small and resets its size on restart: run `adb logcat -G 16M`, then save straight after a hike with `adb logcat -d -s TrailheadGps`. Watch files: `adb shell run-as com.trailhead.hike ls -lR files` (`recording/`, `outbox/`, `outbox-sent/`). Journals and GPX files contain locations; never commit them.
 
 ## 7. A real example: the sandbox resets
 

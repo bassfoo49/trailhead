@@ -353,3 +353,22 @@ The owner authorized the first slice, then told Claude to divide the work and bu
 **Claude's figures and choices, not separately approved**
 - Tap margin 6 dp. Margin is the larger of 100 MB or a tenth of the file. A 24 h fallback applies only if a hike end is never received.
 - Editing requires the rebuilt line to match the saved one within 2 m.
+
+### Stage 1 decisions (2026-12-28 to 2026-12-30)
+
+**Owner**
+- Keep every accepted GPS point; no thinning of the saved hike. Keep the roughly 5 s point rule.
+- Force the journal to storage every 30 s at all battery levels.
+- Battery life matters more than saving the last few minutes in a sudden power loss; accept the roughly 3 minute screen-off delivery delay.
+- No buffer flush on pin drop or pause, and no periodic flush. A low-battery flush may be investigated; it is not approved.
+- Keep 5 s heart-rate delivery, provisionally, pending longer battery tests.
+- Defer elevation correction and keep raw readings. A fixed 20 m jump threshold is not adequate.
+- Shared data structures and recovery rules across watch and phone; device-specific storage is fine.
+- Move phone-only recording ahead of Safety and Preferences settings.
+
+**Claude's choices, not separately approved**
+- Journal as checksummed JSON lines; one package at hike end, no chunks.
+- Discard asks for a second confirmation (the design said hold to confirm).
+- After a watch restart, partial save only.
+
+**Note on D-25:** the altitude gate needs GPS height. The tested watch supplied none with location readings, so the alert cannot be relied on. `ABSOLUTE_ELEVATION` is recorded on track points but deliberately not fed to the detector, because it has followed pressure and could read a falling pressure as a climb.
