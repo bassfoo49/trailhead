@@ -12,6 +12,7 @@ import com.trailhead.core.recording.JournalRecord
 import com.trailhead.core.recording.JournalReplay
 import com.trailhead.wear.recording.HikeJournal
 import java.io.File
+import java.io.RandomAccessFile
 import java.util.UUID
 import android.app.Notification
 import android.app.NotificationChannel
@@ -130,6 +131,7 @@ class ExerciseService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_START -> startHike()
+            ACTION_REJOIN -> startHike(rejoinId = intent?.getStringExtra(EXTRA_HIKE_ID))
             ACTION_PAUSE -> scope.launch { runCatching { exerciseClient.pauseExerciseAsync().await() } }
             ACTION_RESUME -> scope.launch { runCatching { exerciseClient.resumeExerciseAsync().await() } }
             ACTION_END -> endHike()
@@ -146,7 +148,8 @@ class ExerciseService : Service() {
 
     // ---------------------------------------------------------------- lifecycle
 
-    private fun startHike() {
+    /** [rejoinId] picks up a hike whose exercise kept running after the app stopped. */
+    private fun startHike(rejoinId: String? = null) {
         if (running) return
         val type = HikePermissions.foregroundServiceType(this)
         if (type == 0) {
@@ -180,14 +183,31 @@ class ExerciseService : Service() {
         elevationLog.clear()
         lastElevationLogMs = 0L
         ExerciseRepository.reset()
-        val startedAtMs = System.currentTimeMillis()
+        val journalFile = rejoinId?.let { File(filesDir, "recording/$it.journal") }
+        val saved = journalFile?.let { runCatching { Journal.read(it.readBytes()) }.getOrNull() }
+        val header = saved?.header
+        if (rejoinId != null && header == null) {
+            shutdown()
+            return
+        }
+        val startedAtMs = header?.startedAtMs ?: System.currentTimeMillis()
         HikeRecorder.shared.reset(startedAtMs)
         WatchProgressRepository.hikeStarted(this, startedAtMs)
-        hikeId = UUID.randomUUID().toString()
+        hikeId = rejoinId ?: UUID.randomUUID().toString()
         HikeJournal.busy += hikeId
         val opened = HikeJournal(File(filesDir, "recording/$hikeId.journal"))
         journal = opened
-        opened.append(JournalRecord.Header(hikeId, startedAtMs), force = true)
+        if (saved == null) {
+            opened.append(JournalRecord.Header(hikeId, startedAtMs), force = true)
+        } else {
+            // Cut a half-written last line before adding anything after it.
+            runCatching { RandomAccessFile(opened.file, "rw").use { it.setLength(saved.wholeBytes.toLong()) } }
+            HikeRecorder.shared.restore(saved.records)
+            saved.records.filterIsInstance<JournalRecord.Totals>().lastOrNull()?.let {
+                accDistanceM = it.distanceM; accSteps = it.steps; accKcal = it.activeKcal; accGainM = it.elevationGainM
+            }
+            opened.append(JournalRecord.Rejoined(System.currentTimeMillis()), force = true)
+        }
         HikeRecorder.shared.sink = { record ->
             opened.append(record, force = record is JournalRecord.Pin || record is JournalRecord.Pause)
         }
@@ -197,7 +217,7 @@ class ExerciseService : Service() {
 
         scope.launch {
             try {
-                beginExercise()
+                if (saved == null) beginExercise() else exerciseClient.setUpdateCallback(callback)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
@@ -748,6 +768,8 @@ class ExerciseService : Service() {
         private const val TELEMETRY_EVERY_TICKS = 3 // one packet to the phone every 3 s
         private const val PRESSURE_PERIOD_US = 5_000_000
         private const val PRESSURE_MAX_LATENCY_US = 30_000_000
+        private const val ACTION_REJOIN = "com.trailhead.wear.action.REJOIN"
+        private const val EXTRA_HIKE_ID = "hikeId"
         private const val ACTION_START = "com.trailhead.wear.action.START"
         private const val ACTION_PAUSE = "com.trailhead.wear.action.PAUSE"
         private const val ACTION_RESUME = "com.trailhead.wear.action.RESUME"
@@ -756,6 +778,11 @@ class ExerciseService : Service() {
 
         private fun intentFor(context: Context, action: String) =
             Intent(context, ExerciseService::class.java).setAction(action)
+
+        fun rejoin(context: Context, hikeId: String) {
+            val intent = intentFor(context, ACTION_REJOIN).putExtra(EXTRA_HIKE_ID, hikeId)
+            ContextCompat.startForegroundService(context, intent)
+        }
 
         fun start(context: Context) {
             ContextCompat.startForegroundService(context, intentFor(context, ACTION_START))

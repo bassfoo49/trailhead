@@ -55,6 +55,26 @@ class HikeRecorder(
         lastSampleMs = NONE
     }
 
+    /** Rebuilds a rejoined hike from its journal. Call before [sink] is set, so nothing is re-written. */
+    fun restore(records: List<JournalRecord>) {
+        addPoints(records.filterIsInstance<JournalRecord.Point>().map { it.point })
+        records.forEach {
+            if (it is JournalRecord.Pause) setPaused(it.paused, it.atMs)
+            if (it is JournalRecord.Pin) addWaypoint(it.pin)
+        }
+        val totals = records.filterIsInstance<JournalRecord.Totals>().lastOrNull() ?: return
+        // The average is kept as if one reading had been taken for each second already moved.
+        val count = if (totals.avgHeartRateBpm != null) (totals.movingTimeMs / 1000).toInt() else 0
+        _recording.update {
+            it.copy(
+                hrSum = (totals.avgHeartRateBpm ?: 0).toLong() * count,
+                hrCount = count,
+                hrMax = totals.peakHeartRateBpm ?: 0,
+                maxPressureDropHpa = totals.maxPressureDropHpa,
+            )
+        }
+    }
+
     /** Call about once per second. Only an ACTIVE hike records; paused time is skipped. */
     fun record(s: ExerciseSnapshot, telemetry: WatchTelemetry, takePoint: Boolean = true) {
         if (s.state != ExerciseState.ACTIVE) return

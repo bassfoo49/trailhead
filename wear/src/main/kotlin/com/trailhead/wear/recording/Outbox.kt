@@ -3,6 +3,7 @@ package com.trailhead.wear.recording
 import com.trailhead.core.model.HikePackage
 import com.trailhead.core.recording.DurableFile
 import com.trailhead.core.recording.Journal
+import com.trailhead.core.recording.JournalRecord
 import com.trailhead.core.recording.JournalReplay
 import com.trailhead.core.sync.TrailCodec
 import java.io.File
@@ -58,6 +59,17 @@ class Outbox(filesDir: File) {
                     (result as? JournalReplay.Result.Built)?.pkg?.takeIf { it.summary.id == file.nameWithoutExtension }
                 }.getOrNull()
             }
+    }
+
+    /** The newest journal that was never ended and is not in use, if any. */
+    fun openJournalId(): String? = synchronized(LOCK) {
+        journals.listFiles().orEmpty()
+            .filter { it.name.endsWith(".journal") && it.nameWithoutExtension !in HikeJournal.busy }
+            .sortedByDescending { it.lastModified() }
+            .firstOrNull { file ->
+                val contents = runCatching { Journal.read(file.readBytes()) }.getOrNull()
+                contents?.header != null && contents.records.none { it is JournalRecord.End }
+            }?.nameWithoutExtension
     }
 
     fun discard(id: String) = synchronized(LOCK) { File(journals, "$id.journal").delete() }

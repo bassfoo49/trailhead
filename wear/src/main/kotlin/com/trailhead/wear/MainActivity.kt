@@ -6,6 +6,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import android.app.AlertDialog
+import kotlinx.coroutines.guava.await
+import androidx.health.services.client.HealthServices
+import androidx.health.services.client.data.ExerciseTrackedStatus
+import com.trailhead.wear.recording.HikeJournal
 import android.content.ActivityNotFoundException
 import com.trailhead.wear.sync.WatchProgressRepository
 import java.text.SimpleDateFormat
@@ -33,7 +37,7 @@ class MainActivity : ComponentActivity() {
         CoroutineScope(Dispatchers.IO).launch {
             Outbox(app.filesDir).recoverFinished()
             PhoneSync.flushOutbox(app)
-            withContext(Dispatchers.Main) { offerRecovery() }
+            if (!rejoinRunningHike()) withContext(Dispatchers.Main) { offerRecovery() }
         }
         // Emulators get the simulated hike by default. Force either mode on any device with:
         //   adb shell am start -n com.trailhead.hike/com.trailhead.wear.MainActivity --ez simulate true
@@ -73,6 +77,23 @@ class MainActivity : ComponentActivity() {
             startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$number")))
         } catch (e: ActivityNotFoundException) {
             Toast.makeText(this, "No phone app on this watch", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    /** True if a hike is running: either here already, or picked up again after the app stopped. */
+    private suspend fun rejoinRunningHike(): Boolean {
+        if (HikeJournal.busy.isNotEmpty()) return true
+        val client = HealthServices.getClient(applicationContext).exerciseClient
+        val info = runCatching { client.getCurrentExerciseInfoAsync().await() }.getOrNull() ?: return false
+        if (info.exerciseTrackedStatus != ExerciseTrackedStatus.OWNED_EXERCISE_IN_PROGRESS) return false
+        val id = Outbox(applicationContext.filesDir).openJournalId()
+        return if (id != null) {
+            withContext(Dispatchers.Main) { ExerciseService.rejoin(this@MainActivity, id) }
+            true
+        } else {
+            // Nothing to attach it to, so stop it rather than leave the sensors running.
+            runCatching { client.endExerciseAsync().await() }
+            false
         }
     }
 
