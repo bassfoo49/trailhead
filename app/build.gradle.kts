@@ -68,6 +68,7 @@ dependencies {
 
     // Wearable Data Layer
     implementation(libs.play.services.wearable)
+    debugImplementation(libs.play.services.location) // Stage 2A GPS experiment only
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.coroutines.play.services)
 

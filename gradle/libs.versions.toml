@@ -10,6 +10,7 @@ navigationCompose = "2.8.2"
 coreKtx = "1.13.1"
 maplibre = "11.5.2"
 playServicesWearable = "18.2.0"
+playServicesLocation = "21.3.0"
 healthServices = "1.1.0"
 wearCompose = "1.4.0"
 wearNavigation = "1.4.0"
@@ -41,6 +42,7 @@ androidx-compose-material3 = { module = "androidx.compose.material3:material3" }
 androidx-compose-material-icons-extended = { module = "androidx.compose.material:material-icons-extended" }
 
 maplibre-android = { module = "org.maplibre.gl:android-sdk", version.ref = "maplibre" }
+play-services-location = { module = "com.google.android.gms:play-services-location", version.ref = "playServicesLocation" }
 play-services-wearable = { module = "com.google.android.gms:play-services-wearable", version.ref = "playServicesWearable" }
 
 androidx-health-services = { module = "androidx.health:health-services-client", version.ref = "healthServices" }

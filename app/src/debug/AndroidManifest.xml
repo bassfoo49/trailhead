@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug builds only: the Stage 2A GPS experiment. Delete app/src/debug to remove it. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <activity
+            android:name=".gpstest.GpsTestActivity"
+            android:exported="true"
+            android:label="Trailhead GPS test"
+            android:taskAffinity="com.trailhead.gpstest">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <service
+            android:name=".gpstest.GpsTestService"
+            android:exported="false"
+            android:foregroundServiceType="location" />
+    </application>
+</manifest>
