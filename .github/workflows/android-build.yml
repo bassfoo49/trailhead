@@ -1,0 +1,39 @@
+name: Android build and tests
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+
+      # gradlew is committed without the executable bit (the project is edited on Windows), so run it through sh.
+      # The Android SDK is the one preinstalled on the runner. The debug APKs are built only to prove
+      # that they build; nothing is uploaded or published.
+      - name: Unit tests and debug builds
+        run: >
+          sh ./gradlew --no-daemon --continue
+          :core:testDebugUnitTest
+          :wear:testDebugUnitTest
+          :app:assembleDebug
+          :wear:assembleDebug
